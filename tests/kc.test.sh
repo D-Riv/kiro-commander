@@ -21,7 +21,19 @@ for args in "onboard" "add http://localhost:6006/?path=/story/x--default --tenan
 done
 PATH="$T/bin:$PATH" bash "$PACK/scripts/kc.sh" "run the status check"
 [ "$(cat "$T/called")" = "kiro-cli chat --v3 --agent kiro-commander run the status check" ] || fail "a sentence starting with a verb word must stay a plain prompt"
-rm "$T/called"
+# typos of a command stop with a hint instead of opening a chat; real messages still go through
+rm -f "$T/called"
+for pair in "doctore:doctor" "stauts:status" "dcotor:doctor" "updat:update" "onbaord:onboard"; do
+  typo="${pair%%:*}"; want="${pair##*:}"
+  msg="$(PATH="$T/bin:$PATH" bash "$PACK/scripts/kc.sh" "$typo" 2>&1)" && fail "kc $typo must not succeed"
+  echo "$msg" | grep -q "Did you mean: kc $want" || fail "kc $typo should suggest kc $want, got: $msg"
+  [ ! -e "$T/called" ] || fail "kc $typo must not start the agent"
+done
+for word in hello hi "fix the build" "doctore please"; do
+  PATH="$T/bin:$PATH" bash "$PACK/scripts/kc.sh" $word >/dev/null 2>&1 || fail "'$word' is a message and must reach the agent"
+  [ -e "$T/called" ] || fail "'$word' must start the agent"; rm -f "$T/called"
+done
+rm -f "$T/called"
 KC_PACK="$T/nowhere" bash "$PACK/scripts/kc.sh" update >/dev/null 2>&1 && fail "kc update must not run without a git checkout"
 [ ! -e "$T/called" ] || fail "kc update must not start the agent"
 

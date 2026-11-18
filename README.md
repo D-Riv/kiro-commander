@@ -201,6 +201,7 @@ Typed to the agent in a kiro-cli chat (`kc`), not into your shell. **`/kc` is sh
 `/kc onboard`, `/kc add <url>`, `/kc run`, `/kc status` and `/kc stop` do exactly what the long form does.
 From your terminal, the same verbs start the agent already running them: `kc onboard`, `kc add <url>`,
 `kc run [--low|--high]`, `kc status`, `kc stop`. The chat stays open afterwards.
+A mistyped command (`kc doctore`) stops with "Did you mean: kc doctor?" instead of opening a chat. Any other text, or a quoted sentence, is sent to the agent as a message.
 (`./install.sh` puts a tiny `kc` skill beside the pack to make that work; start a new chat after installing.)
 
 | Command | What it does |

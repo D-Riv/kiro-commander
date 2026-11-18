@@ -12,5 +12,15 @@ case "${1:-}" in
   doctor) shift; exec python3 "$PACK/scripts/doctor.py" "$@" ;;
   update) shift; exec bash "$PACK/scripts/update.sh" "$@" ;;
   onboard|add|run|status|stop) exec kiro-cli chat --v3 --agent kiro-commander "/kiro-commander $*" ;;
-  *) exec kiro-cli chat --v3 --agent kiro-commander "$@" ;;
+  *)
+    # A lone word that is nearly a command ("doctore", "stauts") is a typo, not a message: say so instead of opening a chat.
+    if [ "$#" -eq 1 ] && [[ "$1" =~ ^[A-Za-z][A-Za-z-]*$ ]] && command -v python3 >/dev/null 2>&1; then
+      guess="$(python3 -c 'import difflib,sys; m=difflib.get_close_matches(sys.argv[1].lower(), ["doctor","update","onboard","add","run","status","stop"], n=1, cutoff=0.75); print(m[0] if m else "")' "$1")"
+      if [ -n "$guess" ] && [ "$guess" != "$1" ]; then
+        echo "kc: '$1' is not a command. Did you mean: kc $guess ?" >&2
+        echo "    (to send '$1' to the agent as a message, start kc and type it there)" >&2
+        exit 2
+      fi
+    fi
+    exec kiro-cli chat --v3 --agent kiro-commander "$@" ;;
 esac
