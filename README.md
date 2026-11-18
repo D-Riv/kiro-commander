@@ -197,11 +197,13 @@ Run `kc doctor` first whenever something misbehaves, and after every `kc update`
 
 ## Everyday commands
 
-Typed to the agent in a kiro-cli chat (`kc`), not into your shell.
+Typed to the agent in a kiro-cli chat (`kc`), not into your shell. **`/kc` is shorthand for `/kiro-commander`:**
+`/kc onboard`, `/kc add <url>`, `/kc run`, `/kc status` and `/kc stop` do exactly what the long form does.
+(`./install.sh` puts a tiny `kc` skill beside the pack to make that work; start a new chat after installing.)
 
 | Command | What it does |
 |---|---|
-| `/kiro-commander onboard` | One-time setup for a workspace. |
+| `/kiro-commander onboard` (or `/kc onboard`) | One-time setup for a workspace. |
 | `/kiro-commander add <storybook url \| Name> [--tenant …]` | Draft and file a multi-tenant component card (asks before filing). |
 | `/kiro-commander run [--low\|--high] [--model <m>]` | Drain the board: Build → QA → Review for every ready card. |
 | `/kiro-commander status` | Read-only snapshot of every card by lane, what's in flight, and why anything is blocked. |
@@ -650,6 +652,7 @@ playbook: multi-tenant-component | tenant: aplus | component: Hero | source: <st
 | Symptom | Cause / fix |
 |---|---|
 | `/kiro-commander` does nothing | Not installed into the skills dir yet. Run `install.sh`, or just drive it in plain English. |
+| `/kc` isn't recognised in chat | Start a new `kc` session after installing. If it still isn't, run `kc doctor`: it reports whether the `kc` skill is installed, and `kc update` (or `./install.sh`) reinstalls it. A different skill already named `kc` is never overwritten. |
 | Anything seems wrong | Run `kc doctor`. It checks the install, the agents and your workspace and prints the fix for each problem. |
 | `kc: command not found` | Open a new terminal after `./install.sh`, or re-run it with `KC_ADD_SHORTCUT=yes ./install.sh`. The long form always works: `kiro-cli chat --v3 --agent kiro-commander`. |
 | `kc doctor` starts the agent instead of checking | Your `kc` is the old one-line version. Run `./install.sh` once from your clone; it upgrades the line in your shell rc. |

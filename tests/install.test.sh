@@ -34,4 +34,15 @@ grep -q 'scripts/kc.sh' "$KC_RC" || { echo "FAIL: old kc not upgraded"; exit 1; 
 ! grep -q 'kiro-cli chat --v3' "$KC_RC" || { echo "FAIL: old kc line left behind"; exit 1; }
 grep -q '^export KEEP=1$' "$KC_RC" && grep -q '^export ALSO_KEEP=1$' "$KC_RC" || { echo "FAIL: upgrade dropped other rc lines"; exit 1; }
 [[ "$(grep -c '^kc()' "$KC_RC")" = 1 ]] || { echo "FAIL: upgrade duplicated kc"; exit 1; }
+# 6. the /kc chat alias: installed beside the pack, refreshed on reinstall, and never over someone else's skill
+A="$T/skills/kc/SKILL.md"
+grep -q '^name: kc$' "$A" && grep -q "kc-alias:" "$A" || { echo "FAIL: /kc alias not installed"; exit 1; }
+echo "stale" >> "$A"; bash "$T/src/install.sh" "$T/skills" >/dev/null
+! grep -q stale "$A" || { echo "FAIL: reinstall did not refresh the alias"; exit 1; }
+bash "$T/skills/kiro-commander/install.sh" "$T/skills" >/dev/null   # self-install path keeps it too
+[[ -f "$A" ]] || { echo "FAIL: self-install lost the alias"; exit 1; }
+printf -- '---\nname: kc\ndescription: my own skill\n---\n' > "$A"
+bash "$T/src/install.sh" "$T/skills" > "$T/out6"
+grep -q "my own skill" "$A" || { echo "FAIL: overwrote a foreign kc skill"; exit 1; }
+grep -q "different skill" "$T/out6" || { echo "FAIL: no warning for a foreign kc skill"; exit 1; }
 echo PASS

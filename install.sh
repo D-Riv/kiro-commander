@@ -69,6 +69,15 @@ for f in "$DEST/agents/"*.json; do
 done
 echo "  agents installed: $(cd "$DEST/agents" && ls *.json | sed 's/.json//' | tr '\n' ' ')"
 
+# The in-chat shorthand: a tiny skill named `kc` beside the pack, so `/kc <verb>` works like `/kiro-commander <verb>`.
+# Only ever replaces its own file (marked kc-alias); a different skill already named kc is left alone.
+ALIAS_DIR="$TARGET_ROOT/kc"
+if [[ -f "$ALIAS_DIR/SKILL.md" ]] && ! grep -q "kc-alias:" "$ALIAS_DIR/SKILL.md"; then
+  echo "  ⚠ $ALIAS_DIR is a different skill, so /kc was not installed (use /kiro-commander)"
+else
+  mkdir -p "$ALIAS_DIR" && cp "$DEST/alias/kc/SKILL.md" "$ALIAS_DIR/SKILL.md"
+  echo "  alias: /kc <verb> now works in chat, same as /kiro-commander <verb>"
+fi
 # Optional shell shortcut `kc`. It runs scripts/kc.sh, which starts the agent (kiro-cli chat --v3 --agent
 # kiro-commander) and also handles `kc doctor` and `kc update`. Never edits a shell rc without a yes:
 # KC_ADD_SHORTCUT=yes|no answers for scripts; with no answer and no terminal, it only hints.

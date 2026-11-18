@@ -22,6 +22,8 @@ class Doctor(unittest.TestCase):
         self.bin = self.t / "bin"; self.bin.mkdir()
         self.agents = self.t / "agents"; self.agents.mkdir()
         self.home = self.t / "home"; (self.home / "workspaces").mkdir(parents=True)
+        self.skills = self.t / "skills"; (self.skills / "kc").mkdir(parents=True)
+        shutil.copy(PACK / "alias/kc/SKILL.md", self.skills / "kc/SKILL.md")
         self.set_tool("kiro-cli", 'if [ "$1" = "--version" ]; then echo "kiro-cli 3.3.0"; fi\n'
                                   'if [ "$1" = agent ] && [ -n "$KC_BAD" ] && echo "$*" | grep -q "$KC_BAD"; then exit 1; fi')
         self.set_tool("gh", 'if [ "$1" = auth ]; then exit ${KC_GH_RC:-0}; fi')
@@ -41,7 +43,7 @@ class Doctor(unittest.TestCase):
 
     def doctor(self, cwd=None, **env):
         e = dict(os.environ, PATH=f"{self.bin}:/usr/bin:/bin", KIRO_AGENTS_DIR=str(self.agents),
-                 KIRO_COMMANDER_HOME=str(self.home), **env)
+                 KIRO_COMMANDER_HOME=str(self.home), KIRO_SKILLS_DIR=str(self.skills), **env)
         e.pop("KC_BAD", None) if "KC_BAD" not in env else None
         return subprocess.run([sys.executable, str(PACK / "scripts/doctor.py")], capture_output=True, text=True,
                               cwd=str(cwd or self.t), env=e)
@@ -61,6 +63,15 @@ class Doctor(unittest.TestCase):
                      "⚠️  agent cmdr-qa: differs from the pack's copy", "❌ agent cmdr-review: fails `kiro-cli agent validate`",
                      "problem(s) to fix"):
             self.assertIn(want, r.stdout)
+
+    def test_kc_alias_states(self):
+        self.assertIn("✅ /kc in chat: installed", self.doctor().stdout)
+        (self.skills / "kc" / "SKILL.md").write_text("---\nname: kc\n---\nsomeone else's skill\n")
+        r = self.doctor()
+        self.assertIn("is a different skill", r.stdout)
+        self.assertEqual(r.returncode, 0, "a missing alias is a warning, never a blocker")
+        shutil.rmtree(self.skills / "kc")
+        self.assertIn("/kc in chat: not installed", self.doctor().stdout)
 
     def test_old_kiro_cli_is_blocking(self):
         self.set_tool("kiro-cli", 'echo "kiro-cli 2.9.1"')

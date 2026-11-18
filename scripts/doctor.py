@@ -79,6 +79,15 @@ def check_agents(pack: Path, agents_dir: Path) -> list[Row]:
     return rows
 
 
+def check_alias(skills_dir: Path) -> list[Row]:
+    f = skills_dir / "kc" / "SKILL.md"
+    if f.is_file() and "kc-alias:" in f.read_text(errors="ignore"):
+        return [(OK, "/kc in chat", "installed", "")]
+    if f.is_file():
+        return [(WARN, "/kc in chat", f"{f.parent} is a different skill", "use /kiro-commander, or remove that skill and run ./install.sh")]
+    return [(WARN, "/kc in chat", "not installed", "run `kc update` (or ./install.sh): then /kc <verb> works like /kiro-commander <verb>")]
+
+
 def env_names(path: Path) -> set[str]:
     """Names of non-empty KEY=value lines. Values are never kept."""
     names: set[str] = set()
@@ -148,7 +157,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--root", help="workspace folder (default: the current folder)")
     a = ap.parse_args(argv)
     agents_dir = Path(os.environ.get("KIRO_AGENTS_DIR") or Path.home() / ".kiro" / "agents")
-    rows = check_tools() + check_pack(PACK) + check_agents(PACK, agents_dir)
+    rows = check_tools() + check_pack(PACK) + check_agents(PACK, agents_dir) + check_alias(Path(os.environ.get("KIRO_SKILLS_DIR") or PACK.parent))
     root = Path(a.root).resolve() if a.root else reg.find_workspace_root()
     if root and reg.load_bindings(root):
         rows += check_workspace(root)
