@@ -18,6 +18,7 @@ Ported from [super-board](https://github.com/EricTechPro/super-board) (MIT). Std
 - [Setup (once)](#setup-once)
 - [Your first run](#your-first-run)
 - [Check and update](#check-and-update)
+- [Secrets](#secrets-kc-env)
 - [Everyday commands](#everyday-commands)
 - [Alternative: Monday.com](#alternative-mondaycom)
 - [How it works](#how-it-works)
@@ -45,7 +46,7 @@ tells you exactly what is missing. This is the list it checks.
 |---|---|
 | Node and npm (the versions your repos use), Go (for the BFF) | Build runs each repo's checks; QA runs the stack. |
 | `redis-server` (`brew install redis`) | QA starts its own throwaway Redis. |
-| `FONTAWESOME_NPM_TOKEN` exported, if your repos' `.npmrc` uses it | `npm install` in the worktrees needs it. |
+| `FONTAWESOME_NPM_TOKEN` set with `kc env`, if your repos' `.npmrc` uses it | `npm install` in the worktrees needs it. |
 | `STRAPI_LOCAL_EMAIL` and `STRAPI_LOCAL_PASSWORD` in `<workspace>/.kiro/.env.test` | QA logs into its copy of Strapi with these. The file is never printed or committed. |
 | A Strapi `.env` and `.tmp/data.db` in your main `strapi-mt-be-app` checkout | QA copies that database. It never touches your own. |
 | Free ports 1338, 8081, 3101, 6390 | The QA stack. Your own servers (1337, 8080, 3000, 3001) can stay running. |
@@ -71,12 +72,18 @@ any agent file it replaces.
 **2. Open a new terminal** so `kc` exists, and log in to GitHub if you haven't: `gh auth login`.
 Then run **`kc doctor`**. It checks your install and tells you the exact fix for anything missing.
 
-**3. Export the secrets your repos need**, in the terminal you will start the agent from
-(kiro-cli and every agent it starts inherit that terminal's environment):
+**3. Set the secrets your repos need** (once), in your terminal, from your workspace folder:
 
 ```bash
-export FONTAWESOME_NPM_TOKEN=…     # only if your repos' .npmrc uses it
+cd ~/Dev/multi-tenant
+kc env
 ```
+
+`kc env` finds every secret your repos' `.npmrc` files reference (for example `FONTAWESOME_NPM_TOKEN`) and asks
+for the ones you haven't set, at a **hidden prompt**. The values are saved to
+`~/.kiro/kiro-commander/secrets.env`, readable only by you, and loaded into the agent's environment each time
+you start `kc`. They never go through the chat, your shell history or your `.zshrc`. See
+[Secrets](#secrets-kc-env) for what that does and doesn't protect.
 
 That is all the terminal setup. Everything else happens in chat.
 
@@ -93,6 +100,9 @@ The whole flow, in order. Plan on the first run taking a while: QA's first Strap
 its admin panel, which takes several minutes.
 
 ### 1. Start the agent in your workspace
+
+If you haven't yet, run `kc env` first (Setup step 3). Starting without a needed secret is allowed, but
+`kc onboard` will stop and tell you to run it.
 
 ```bash
 cd ~/Dev/multi-tenant     # the folder that holds your repos side by side
@@ -194,6 +204,26 @@ Two shell commands (typed in your terminal, not in the chat):
 
 Run `kc doctor` first whenever something misbehaves, and after every `kc update`.
 `kc update` needs the pack to be a git checkout, which it is if you installed from a clone.
+
+## Secrets (`kc env`)
+
+Some repos need a token to install packages (for example a private FontAwesome registry token in `.npmrc`).
+The agents need it in their environment, but you should never paste it into a chat.
+
+| Command | What it does |
+|---|---|
+| `kc env` | Asks (hidden prompt) for each secret this workspace's repos reference and you haven't set. |
+| `kc env list` | Names and where each comes from (saved by `kc env`, exported in your terminal, or missing). Never values. |
+| `kc env set NAME` | Set or replace one by hand. Also accepts the value on stdin: `echo "$TOKEN" \| kc env set NAME`. |
+| `kc env unset NAME` | Remove one. |
+
+- Stored in `~/.kiro/kiro-commander/secrets.env` (mode 600, outside the pack and git). `kc` loads it as plain
+  `NAME=value` lines (never run as shell). A variable already exported in your terminal wins.
+- **What it protects:** the value never appears in a chat, a command line, your shell history or your `.zshrc`, and
+  the lane agents are denied from opening the file with their read tool or any shell command.
+- **What it doesn't:** the agents' shells do have the variable (a lane running `npm install` needs it), so a lane
+  could still print it with `echo $NAME`. Treat the token as available to the agents, and use a token you can revoke.
+- `kc doctor` checks the file's permissions and that every needed secret is set.
 
 ## Everyday commands
 
@@ -661,7 +691,7 @@ playbook: multi-tenant-component | tenant: aplus | component: Hero | source: <st
 | `kc doctor` starts the agent instead of checking | Your `kc` is the old one-line version. Run `./install.sh` once from your clone; it upgrades the line in your shell rc. |
 | `kc update` says there is nothing to pull from | The pack isn't a git checkout. Re-clone the repo and run `./install.sh`. |
 | The agent fails with "Mode … not found" | You started it on the v2 engine. Use `kc`, or add `--v3`. |
-| Preflight shows ❌ for a secret | Export it (for example `FONTAWESOME_NPM_TOKEN`) in the terminal you start `kc` from, then restart `kc`. |
+| Preflight shows ❌ for a secret | Run `kc env` in your terminal, then start `kc` again. |
 | You replied `approved` and nothing happened | It must be a comment on the card's issue, with the word `approved` alone on its own line (not "approved, thanks"). The agent waits up to 30 minutes after posting the plan; after that, say `continue` in chat. |
 | The live page didn't open | It opens on macOS after the first card is dispatched. Open `~/.kiro/kiro-commander/dashboard/index.html` yourself. |
 | QA says a port is in use | A previous stack is still up: `bash ~/.kiro/skills/kiro-commander/scripts/stack.sh down --name <issue number>`. |

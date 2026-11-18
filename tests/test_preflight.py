@@ -110,6 +110,7 @@ class Preflight(unittest.TestCase):
         code, rep, _ = self.run_pf("--check", "--for", "run")
         self.assertEqual(code, 1, "a missing secret blocks a run")
         self.assertTrue(any("KC_TEST_SECRET" in b for b in rep["blocking"]))
+        self.assertTrue(all("`kc env`" in b for b in rep["blocking"] if "KC_TEST_SECRET" in b), "the fix must be kc env")
         code, _, _ = self.run_pf("--check", "--for", "spawn")
         self.assertEqual(code, 0, "the spawn hook never fails")
         self.env["KC_TEST_SECRET"] = "s3cr3t"

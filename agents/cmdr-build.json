@@ -67,7 +67,8 @@
           "rm -rf /*",
           "rm -rf ~",
           "rm -rf ~/*",
-          "rm -rf $HOME*"
+          "rm -rf $HOME*",
+          "*secrets.env*"
         ],
         "effect": "deny"
       },
@@ -80,6 +81,14 @@
           "~/.kiro/agents/**",
           "~/.kiro/settings/**",
           "~/.kiro/skills/kiro-commander/**"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "fs_read",
+        "match": [
+          "~/.kiro/kiro-commander/secrets.env",
+          "**/secrets.env"
         ],
         "effect": "deny"
       }

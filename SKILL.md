@@ -102,10 +102,17 @@ a terminal. Drive it like this, and keep every question in ONE short numbered me
    each repo with its branch, `gh` login, boards already configured, and the preflight
    plan (which repos it would switch to the base branch or fast-forward, and why any are
    left alone). Change nothing yet.
-2. **Fix blockers first.** If `preflight.blocking` is non-empty, tell the user the exact
-   fix (e.g. `gh auth login` is interactive, so they run it in their own terminal; a
-   missing `FONTAWESOME_NPM_TOKEN` must be exported in the terminal that starts kiro-cli,
-   then kiro-cli restarted). Stop until they say it's done, then discover again.
+2. **Fix blockers first, and STOP.** If `preflight.blocking` is non-empty, or any entry of
+   `preflight.secrets` has `set: false`, do NOT ask the step-3 questions and do not run anything else.
+   Reply with only this, filled in, and end your turn:
+   > ⚠️ **Setup needed before onboarding.** <one line per missing item: what it is and what it stops>
+   > 1. Type `/quit` to leave this chat.
+   > 2. In your terminal run `kc env` (a hidden prompt; the value never goes through this chat).
+   > 3. Run `kc onboard` again.
+   For a missing secret (e.g. `FONTAWESOME_NPM_TOKEN`) the fix is always `kc env`. For `gh` not logged in:
+   `gh auth login` in their terminal (it is interactive), then `kc onboard`. Never ask the user to paste a
+   secret into the chat. Only if they explicitly say "continue anyway" may you go on to step 3, and then the
+   ⚠️ block below stays at the end of every message.
 3. **Ask** (one message, numbered, with your recommended answer on each):
    1. Workspace root — show `workspace_root`; confirm.
    2. Board: GitHub Issues (default) or Monday.
@@ -115,13 +122,11 @@ a terminal. Drive it like this, and keep every question in ONE short numbered me
       and let them pick an id.
    4. OK to move these repos to the base branch and fast-forward them? List exactly what
       preflight would do. Repos with uncommitted work are never touched.
-   **End that message with a warning block, as its LAST lines,** whenever preflight reported
-   anything missing (`preflight.warnings`, an unset secret, a missing tool). Warnings above a
-   list of questions get skipped, so repeat them at the bottom, like this:
-   > ⚠️ **Before you run anything:** `FONTAWESOME_NPM_TOKEN` is not set. Without it the agents
-   > can't install packages in advisorsplus-app-fe, primax-app-fe or storybook-app, so a run will
-   > stop at once. Fix: `export FONTAWESOME_NPM_TOKEN=…` in your terminal, then restart `kc`.
-   > Onboarding can continue meanwhile; `kc doctor` rechecks.
+   **If they chose to continue anyway, or preflight reported any other warning, end that message with a
+   warning block as its LAST lines.** Warnings above a list of questions get skipped, so repeat them at the bottom:
+   > ⚠️ **Before you run anything:** `FONTAWESOME_NPM_TOKEN` is not set. Without it the agents can't install
+   > packages in advisorsplus-app-fe, primax-app-fe or storybook-app, so a run will stop at once.
+   > Fix: quit, run `kc env` in your terminal, then start `kc` again. `kc doctor` rechecks.
    Name each missing item, what it stops (which repos or lanes), and the one-line fix.
 4. **Dry run.** `python3 scripts/onboard.py --root <root> --provider github --repo <owner/name>`
    (or `--provider monday --board <id>`). Show the plan and the detected verify commands.

@@ -190,7 +190,7 @@ reads or stores the token; it only requires it to be present.
    Blocked. Do not attempt the install:
    ```
    FONTAWESOME_NPM_TOKEN is not set. The frontends depend on FontAwesome Pro packages.
-     • kiro-cli: add `export FONTAWESOME_NPM_TOKEN=<token>` to ~/.zprofile, open a new shell
+     • In your terminal run `kc env` (hidden prompt, saved privately), then start `kc` again
      • CI: export it from a CI secret into the build env
    Regenerate the token at FontAwesome → Account → Settings → tokens if revoked.
    ```

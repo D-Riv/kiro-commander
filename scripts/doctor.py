@@ -112,7 +112,7 @@ def check_workspace(root: Path) -> list[Row]:
     for s in preflight.secrets(repos):
         rows.append((OK, f"${s['name']}", "set", "") if s["set"] else
                     (BAD, f"${s['name']}", f"not set (needed by {', '.join(s['repos'])})",
-                     "export it in the terminal you start `kc` from, then restart `kc`"))
+                     "run `kc env` to set it (hidden prompt, saved privately), then restart `kc`"))
     strapi = root / "strapi-mt-be-app"
     if strapi.is_dir():
         envf = root / ".kiro" / ".env.test"
@@ -125,6 +125,17 @@ def check_workspace(root: Path) -> list[Row]:
             rows.append((OK, why, "found", "") if (strapi / f).exists() else
                         (WARN, why, f"missing: {strapi / f}", "QA copies your local Strapi database; start Strapi once to create it"))
     return rows
+
+
+def check_secrets_file() -> list[Row]:
+    """The file `kc env` writes: private (mode 600) and readable names only. Never reads a value."""
+    f = reg.ROOT / "secrets.env"
+    if not f.is_file():
+        return []
+    mode = f.stat().st_mode & 0o777
+    if mode & 0o077:
+        return [(WARN, "secrets file", f"{f} is readable by other users (mode {mode:o})", f"run: chmod 600 {f}")]
+    return [(OK, "secrets file", f"{f} (mode 600)", "")]
 
 
 def port_in_use(port: int) -> bool:
@@ -163,6 +174,7 @@ def main(argv: list[str]) -> int:
         rows += check_workspace(root)
     else:
         rows.append((WARN, "workspace", "this folder isn't onboarded", "cd to your workspace, run `kc`, then `/kiro-commander onboard`"))
+    rows += check_secrets_file()
     rows += check_ports()
     print(render(rows))
     return 1 if any(r[0] == BAD for r in rows) else 0

@@ -73,6 +73,18 @@ class Doctor(unittest.TestCase):
         shutil.rmtree(self.skills / "kc")
         self.assertIn("/kc in chat: not installed", self.doctor().stdout)
 
+    def test_secrets_file_must_be_private(self):
+        f = self.home / "secrets.env"
+        f.write_text("A=1\n"); f.chmod(0o644)
+        r = self.doctor()
+        self.assertIn("readable by other users", r.stdout)
+        self.assertIn("chmod 600", r.stdout)
+        self.assertEqual(r.returncode, 0, "a loose file is a warning, not a blocker")
+        f.chmod(0o600)
+        r = self.doctor()
+        self.assertIn("✅ secrets file", r.stdout)
+        self.assertNotIn("A=1", r.stdout)
+
     def test_old_kiro_cli_is_blocking(self):
         self.set_tool("kiro-cli", 'echo "kiro-cli 2.9.1"')
         r = self.doctor()

@@ -196,8 +196,8 @@ def preflight(root: Path, base: str | None, check: bool, purpose: str) -> dict:
     warnings = [f"QA's test stack needs {t['tool']}: {t['fix']}" for t in trows if not t["ok"] and t["tool"] == "redis-server"]
     for s in sec:
         if not s["set"]:
-            msg = (f"{s['name']} is not set (needed by {', '.join(s['repos'])}): export it in the terminal "
-                   "you start kiro-cli from, then restart kiro-cli")
+            msg = (f"{s['name']} is not set (needed by {', '.join(s['repos'])}): quit this chat, run `kc env` in "
+                   "your terminal to set it (hidden prompt, saved privately), then start `kc` again")
             (blocking if purpose == "run" else warnings).append(msg)
     repos = [sync_repo(p, base, check) for p in main_repos]
     warnings += [f"{r['repo']}: left alone — {r['detail']}" for r in repos if r["status"] == "left"]
