@@ -124,6 +124,16 @@ class Onboard(tp.Preflight):
         self.onboard(*args, "--default", "primax-fe", "--write")
         self.assertEqual(self.bindings()["default"], "primax-fe")
 
+    def test_default_accepts_a_tenant_code_and_explains_a_wrong_name(self):
+        self.two_boards()
+        args = ("--architecture", "multi-tenant", "--tenant", "aplus=acme/aplus-fe", "--tenant", "primax=acme/primax-fe")
+        self.onboard(*args, "--default", "primax", "--write")
+        self.assertEqual(self.bindings()["default"], "primax-fe", "a tenant code means that tenant's board")
+        r = self.onboard(*args, "--default", "nonsense", "--write", ok=False)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("a board, i.e. a config name, not a tenant code", r.stderr)
+        self.assertIn("aplus-fe", r.stderr)
+
     def test_architecture_refusals(self):
         r = self.onboard("--architecture", "multi-tenant", "--tenant", "a=acme/x", ok=False)
         self.assertEqual(r.returncode, 2)
@@ -133,7 +143,7 @@ class Onboard(tp.Preflight):
                  (("--architecture", "multi-tenant", "--tenant", "aplus"), "must look like aplus=owner/repo"),
                  (("--architecture", "multi-tenant", "--tenant", "Bad_Code=acme/aplus-fe"), "must look like"),
                  (("--architecture", "multi-tenant", "--tenant", "x=acme/not-a-board"), "is not a bound board"),
-                 (("--architecture", "multi-tenant", "--tenant", "aplus=aplus-fe", "--default", "nope"), "is not a bound board"),
+                 (("--architecture", "multi-tenant", "--tenant", "aplus=aplus-fe", "--default", "nope"), "must be a board"),
                  (("--architecture", "single"), "needs --default"),
                  (("--architecture", "single", "--default", "shared-be", "--tenant", "a=acme/aplus-fe"), "only applies to --architecture multi-tenant")]
         for args, msg in cases:

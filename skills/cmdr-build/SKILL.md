@@ -45,7 +45,8 @@ here stop your work.
 2. **Worktree off the base branch.** Create an isolated worktree (guard-worktree-path
    enforces it stays inside the pack's worktree root). Branch name `cmdr/<slug>-<item_id>`
    unless the card's playbook sets its own naming (read step 3 first; it wins).
-3. **Playbook check.** If the card's spec field has `playbook: <name>`, read
+3. **Playbook check.** If the card's spec field has `playbook: <name>`, run
+   `python3 ~/.kiro/skills/kiro-commander/scripts/playbooks.py check <name>` (exit 1 prints the playbooks that exist), then read
    `playbooks/<name>/PLAYBOOK.md` and follow it verbatim — it owns the file contract,
    the approval gate, the build order and its branch naming. A named playbook with no
    file is a typo or a stale name: set the card `Blocked` and exit — do not fall back to

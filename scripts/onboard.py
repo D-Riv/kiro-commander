@@ -277,8 +277,10 @@ def set_architecture(root: Path, arch: str, tenant_args: list[str], default: str
         _die(f"--tenant only applies to --architecture multi-tenant, not {arch}", 2)
     elif not default:
         _die(f"{arch} needs --default <board>: the board (repo) cards are filed on", 2)
+    if arch == "multi-tenant" and default in out.get("tenants", {}):
+        default = out["tenants"][default]["board"]  # a tenant code is accepted too: it means that tenant's board
     if default not in b["configs"]:
-        _die(f"--default '{default}' is not a bound board ({', '.join(b['configs'])})", 2)
+        _die(f"--default must be a board, i.e. a config name, not a tenant code: one of {', '.join(b['configs'])}", 2)
     print(f"architecture: {arch}")
     for code, t in (out.get("tenants") or {}).items():
         print(f"  tenant {code}: frontend {t['repo']}, cards are filed on board '{t['board']}'")

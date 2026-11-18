@@ -16,7 +16,11 @@ correctness.
 from __future__ import annotations
 
 import json
+import re
 import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import playbooks  # noqa: E402
 
 HARD_SIGNALS = ("migration", "auth", "payment", "billing", "schema", "security", "refactor")
 EASY_SIGNALS = ("copy", "typo", "docs", "rename", "constant", "label")
@@ -36,9 +40,11 @@ def grade(card: dict) -> str:
 
     if any(s in blob for s in HARD_SIGNALS):
         return "hard"
-    # A multi-repo playbook (multi-tenant-component) is inherently medium+ — several repos, a gate.
-    if "playbook: multi-tenant-component" in blob:
-        return "medium"
+    # A playbook's manifest sets its floor (a multi-repo playbook is inherently medium+: several repos, a gate).
+    m = re.search(r"playbook:\s*([a-z0-9][a-z0-9-]*)", blob)
+    floor = playbooks.grade(m.group(1)) if m else None
+    if floor in ("medium", "hard"):
+        return floor
     if any(s in blob for s in EASY_SIGNALS):
         return "easy"
     return "medium"

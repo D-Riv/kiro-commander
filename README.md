@@ -250,7 +250,7 @@ A mistyped command (`kc doctore`) stops with "Did you mean: kc doctor?" instead 
 | Command | What it does |
 |---|---|
 | `/kiro-commander onboard` (or `/kc onboard`) | One-time setup for a workspace. |
-| `/kiro-commander add <storybook url \| Name> [--tenant …]` | Draft and file a multi-tenant component card (asks before filing). |
+| `/kiro-commander add [<input>]` | Create a card: shows a numbered list of playbooks (or skips it when your input points at one, e.g. a Storybook URL), drafts the spec and acceptance criteria, files it on your yes. |
 | `/kiro-commander run [--low\|--high] [--model <m>]` | Drain the board: Build → Review (looping until 5/5) → QA, then waits for your approval to merge. |
 | `/kiro-commander status` | Read-only snapshot of every card by lane, what's in flight, and why anything is blocked. |
 | `/kiro-commander stop` | Stop cleanly; the next `run` resumes. |
@@ -470,7 +470,7 @@ repurposed to the board + kiro-cli `subagent` architecture.
 | Skill | What it does |
 |---|---|
 | `kiro-commander` | Orchestrator: drains the board, grades + routes each card through Build → Review (looping to a 5/5) → QA, then merges after your approval. Verbs: `onboard · status · run · stop`. |
-| `cmdr-intake` | Turns a Storybook URL into a ready `multi-tenant-component` card: resolves the real component and tenant, reads it, drafts the spec and acceptance criteria, files it on your yes (`/kiro-commander add`). |
+| `cmdr-intake` | Creates a ready card: a numbered menu of playbooks (0 = a plain task), then that playbook's intake drafts the spec and acceptance criteria and files it on your yes (`/kiro-commander add`). |
 | `cmdr-collect` | Finds problems (issues, PRs, architecture) and files verified Backlog cards. |
 | `cmdr-ui-refine` | Critique → refine loop that polishes one page or component. |
 | `cmdr-visual` | One self-contained HTML page: branch recap, plan, or codebase map. |
@@ -499,17 +499,19 @@ field. You can read every handoff on the issue.
 
 ## Playbooks
 
-A **playbook** is the card-type-specific plan the Build lane runs. The system is
-board-agnostic; a playbook is a subset of what it can do.
+A **playbook** is the card-type-specific plan the Build lane follows; the board, lanes, guards and merge gate are the
+same for all of them. List what's installed any time with `python3 ~/.kiro/skills/kiro-commander/scripts/playbooks.py list`.
 
-| Playbook | Card field | What it builds |
-|---|---|---|
-| `multi-tenant-component` | `playbook: multi-tenant-component` | One existing Storybook component → Strapi → Go BFF → Primax / Advisors Plus frontends. Follows the workspace `component-integration` skill and each repo's steering, with the one approval gate and one draft PR per changed repo. |
+| Playbook | What it builds |
+|---|---|
+| `multi-tenant-component` | One existing Storybook component → Strapi → Go BFF → Primax / Advisors Plus frontends. Follows the workspace `component-integration` skill and each repo's steering, with the plan approval gate and one draft PR per changed repo. Needs a multi-tenant workspace. |
 
-A card with no playbook runs the generic Build → Review → QA flow (same scoring, loop and final approval). Add a
-playbook = one folder under `playbooks/<name>/PLAYBOOK.md`.
+**How a card gets its playbook.** You choose it when you create the card, and it is written into the card as a
+`playbook: <name>` line. `/kc add` shows a numbered list ("1. multi-tenant-component … 0. a plain task with no playbook");
+reply with a number, or give it what the playbook takes and it skips the menu (`/kc add <storybook url>` goes straight to the
+component playbook). A card with no playbook line runs the generic Build → Review → QA flow (same scoring, loop and final approval).
 
-**Card spec fields** (`/kiro-commander add` writes these for you; the issue body can hold other text around them):
+**Card spec fields** (`/kc add` writes these for you; the issue body can hold other text around them):
 
 ```yaml
 playbook: multi-tenant-component
@@ -518,9 +520,14 @@ component: FeatureCards
 source: storybook-app/src/components/molecules/advisors-plus/FeatureCards/
 ```
 
-`tenant` decides which frontend repo gets a PR (`aplus` → `advisorsplus-app-fe`, `primax` → `primax-app-fe`). The
-repo the issue lives in doesn't matter. The playbook builds only the layers that are missing on `dev`: a
-component already wired in Strapi and the BFF may need only a frontend PR.
+`tenant` decides which frontend repo gets a PR; the repo the issue lives in doesn't matter. The playbook builds only the
+layers that are missing on the base branch: a component already wired in Strapi and the BFF may need only a frontend PR.
+
+**Adding a playbook** (page build-outs, content automation, anything repeatable) is three files in `playbooks/<name>/`:
+`PLAYBOOK.md` (what the Build lane follows), `INTAKE.md` (what to ask the user and which commands draft and file the card)
+and `playbook.json` (name, title, summary, use_when, input, spec_fields, intake, status; optionally `requires_architecture`
+and `min_grade`). It appears in the `/kc add` menu by itself. `python3 scripts/playbooks.py validate` refuses an incomplete
+one (the test suite runs it too).
 
 ---
 

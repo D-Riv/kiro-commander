@@ -88,7 +88,7 @@ so they are deterministic, not improvised.
 | `kiro-commander onboard` | you drive `scripts/onboard.py` in chat (see **Onboard** below) | workspace setup: checks tools and `gh` login, moves the workspace repos to the base branch, creates the board's status labels (backlog, in-progress, qa, in-review, human-review, done, blocked), writes a reusable `configs/<name>.json`, binds the workspace, and detects every repo's `verify_commands`. **You ask the user; the script does the work.** |
 | `kiro-commander status` | `python3 scripts/status.py` | read-only snapshot: the 80-col Kanban (every card by lane), the Workers section (cards in flight), Block reasons, and a Health line. ALWAYS run the script and **print its stdout verbatim inside a single fenced code block** — do not summarize, re-align, or collapse lanes; the fixed-width template is deliberate. If it exits with the onboard nudge, the pack is an un-onboarded stub: relay that and stop. Pass `--config-name <name>` only when the workspace binds many boards and you want just one. |
 | `kiro-commander run [--low\|--high] [--model <m>]` | `python3 scripts/preflight.py --for run`, then the drain loop (`references/run.md`) | stop if preflight exits 1 (relay its ❌ lines); else pull the next queue card, route it Build → Review → QA (looping on findings), merge after your final approval, repeat until the queue drains. After the first dispatch run `python3 scripts/dashboard.py start` (opens the live page); run `dashboard.py stop` when the queue drains. Resumable — state lives on the board. |
-| `kiro-commander add <storybook url \| Name> [--tenant …]` | `scripts/intake.py`, following `skills/cmdr-intake/SKILL.md` | turns a Storybook URL into a ready `multi-tenant-component` card: resolves the real component and tenant from `storybook-app`, reads it, drafts the spec + acceptance criteria, files it on your yes. Never starts a run. |
+| `kiro-commander add [<input>]` | `scripts/playbooks.py list`, then the chosen playbook's `INTAKE.md`, following `skills/cmdr-intake/SKILL.md` | the way to create a card: shows the numbered list of playbooks (or recognises the right one from what you gave, e.g. a Storybook URL), follows that playbook's `INTAKE.md` to draft the spec and acceptance criteria, and files it on your yes (option 0 is a plain task). Never starts a run. |
 | `kiro-commander stop` | comment on in-flight cards + end subagents | graceful shutdown (also `dashboard.py stop`). Next `run` resumes. |
 
 If invoked with no verb, ask which one.
@@ -141,7 +141,7 @@ a terminal. Drive it like this, and keep every question in ONE short numbered me
 4. **Dry run.** For each board repo: `python3 scripts/onboard.py --root <root> --provider github --repo <owner/name>`
    (or `--provider monday --board <id>`). Show the plan and the detected verify commands. Then show the architecture the
    same way (it changes nothing without `--write`): multi-tenant
-   `onboard.py --root <root> --architecture multi-tenant --tenant aplus=<owner/repo> --tenant primax=<owner/repo> [--default <board>]`,
+   `onboard.py --root <root> --architecture multi-tenant --tenant aplus=<owner/repo> --tenant primax=<owner/repo> [--default <board>]` (`--default` is a board, i.e. the repo's config name such as `advisorsplus-app-fe`; a tenant code works too),
    single app or shared board `onboard.py --root <root> --architecture single|shared-board --default <board>`.
 5. **On "yes":** run each board's command again plus `--write` (add `--base <name>` if they chose a base other than
    `dev`; add `--no-sync` if they declined step 3.6), then the architecture command plus `--write` (it needs the boards
@@ -207,21 +207,22 @@ summary. A quiet cycle is a successful cycle — never "nothing new".
 
 ## Playbooks — the generalization
 
-A **playbook** is a card-type-specific contract the Build lane loads. The board, the
-lanes, the guards and the merge gate are domain-agnostic; a playbook is the only place
-domain knowledge lives. A card declares one in its structured spec field
-(`playbook: multi-tenant-component`). With no playbook, the Build lane does a generic "smallest safe
-change for the AC" build — exactly super-build's default.
+A **playbook** is a card-type-specific contract the Build lane follows. The board, the lanes, the guards and the merge
+gate are domain-agnostic; a playbook is the only place domain knowledge lives. **How a card gets its playbook:** it is
+chosen when the card is created and written into the card's spec as `playbook: <name>`. The Build lane reads that line,
+checks it with `scripts/playbooks.py check <name>`, and follows `playbooks/<name>/PLAYBOOK.md`. A card with no
+`playbook:` line gets a generic "smallest safe change for the acceptance criteria" build (super-build's default).
 
-Shipped playbooks:
+**Choosing one is a numbered menu.** `/kc add` (with nothing, or when what you gave doesn't point at exactly one playbook)
+runs `python3 scripts/playbooks.py list` and asks "Which one? Reply with a number": each entry says what the playbook is
+for, when to use it, what you give it, and whether this workspace can use it; **0** is a plain task with no playbook.
+Giving the input up front skips the menu (`/kc add <storybook url>` goes straight to `multi-tenant-component`).
 
-| Playbook | File | What one card does |
-|---|---|---|
-| `multi-tenant-component` | `playbooks/multi-tenant-component/PLAYBOOK.md` | Wires one existing Storybook component through the multi-tenant stack (Strapi → Go BFF → Primax / Advisors Plus frontends) with ONE card-comment approval gate (plan + proposed Strapi schema + GraphQL contract), self-correcting gates per repo, and one draft PR per changed repo. Built on the workspace `component-integration` skill and each repo's steering. |
-
-Add a playbook by writing `playbooks/<name>/PLAYBOOK.md` and documenting its card spec
-field. No lane or orchestrator change is needed — that is the whole point of the
-split.
+**Adding a playbook = three files in `playbooks/<name>/`, nothing else to register:** `PLAYBOOK.md` (what the Build
+lane follows), `INTAKE.md` (what to ask the user and which commands draft and file the card), and `playbook.json` (name,
+title, summary, use_when, input, spec_fields, intake, status; optional `requires_architecture` and `min_grade`). It then
+shows up in the menu by itself. `python3 scripts/playbooks.py validate` (also run by the test suite) refuses an
+incomplete one. Shipped playbooks: `python3 scripts/playbooks.py list`.
 
 ## The full skill set (all 8 of super-board, ported)
 
@@ -232,7 +233,7 @@ split.
 | `cmdr-qa` | `super-qa` | QA lane (board-run) |
 | `cmdr-review` | `super-review` | Review lane (board-run) |
 | `cmdr-collect` | `super-collect` | find problems → file Monday Backlog cards |
-| `cmdr-intake` | (new in this port) | files a multi-tenant card from a Storybook URL |
+| `cmdr-intake` | (new in this port) | picks a playbook from a numbered menu and files a ready card |
 | `cmdr-ui-refine` | `ui-refine-loop` | standalone Impeccable critique→fix loop on one page |
 | `cmdr-visual` | `visual` | one self-contained HTML page: recap / plan / map |
 | `cmdr-git-sync` | `git-sync` | commit-per-change, pull, push without force |

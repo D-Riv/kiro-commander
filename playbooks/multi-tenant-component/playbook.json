@@ -1,0 +1,15 @@
+{
+  "name": "multi-tenant-component",
+  "title": "Wire a Storybook component through Strapi, the BFF and a tenant frontend",
+  "summary": "Takes one existing Storybook component and makes it editable in Strapi and rendered on a tenant's Next.js frontend, with one draft PR per changed repo.",
+  "use_when": [
+    "a component exists in the Storybook library and editors should be able to add it to pages in Strapi",
+    "a component already wired for one tenant should start rendering for another"
+  ],
+  "input": "a Storybook story URL, or a component name plus the tenant",
+  "spec_fields": ["playbook", "tenant", "component", "source"],
+  "intake": "INTAKE.md",
+  "requires_architecture": ["multi-tenant"],
+  "min_grade": "medium",
+  "status": "stable"
+}

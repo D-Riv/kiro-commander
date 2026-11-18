@@ -1,35 +1,37 @@
 ---
 name: cmdr-intake
 description: >-
-  Intake for the multi-tenant-component playbook: turns a Storybook URL (or component name)
-  into a ready board card. Resolves the real component and tenant from storybook-app, reads
-  the component to write specific acceptance criteria, shows the draft, and files it on
-  confirmation. Use when the user says "add <storybook url>", "file a card for <component>",
-  or "kiro-commander add".
+  Intake: turns "I want X built" into a ready board card. Shows the numbered list of playbooks (or recognises the
+  right one from what the user gave, e.g. a Storybook URL), follows that playbook's INTAKE.md to draft the card with
+  specific acceptance criteria, shows the draft, and files it on confirmation. Offers a plain task with no playbook
+  as option 0. Use when the user says "kc add", "add a card", "file a card for <thing>", "add <storybook url>", or
+  "kiro-commander add".
 ---
-# cmdr-intake — Storybook URL → card
-You are the orchestrator doing board work, not product work: you read the component and file ONE
-issue. You never write code and never start a run.
-All commands run from the workspace root as `python3 ~/.kiro/skills/kiro-commander/scripts/intake.py …`.
-1. **Resolve.** `intake.py resolve <url|Name> [--tenant aplus|primax|primax,aplus]`. It prints the
-   tenant, the real PascalCase component name, the source folder and `files_to_read`. Exit 2
-   means unknown or ambiguous: relay its message and candidates, ask which one. No tenant in the
-   URL and none given: ask (`primax`, `aplus`, or both).
-2. **Read** every file in `files_to_read` (component, styles, stories). Note what an editor can
-   change: the variant prop and its values, text fields, media, repeatable items, links/CTAs.
-3. **Draft.** `intake.py draft <url|Name> [--tenant …] --ac "<criterion>" …`. Add one `--ac` per
-   specific thing you found that a reviewer can check, e.g. `Each variant renders: a, b, c`,
-   `Adding then removing a card changes the rendered count`, `Image alt text comes from Strapi`.
-   Three baseline criteria are always added; don't repeat them. Keep it to the criteria and spec
-   fields. Do NOT write the Strapi schema or GraphQL contract: Build derives and posts those for
-   approval. Do not add anything you did not see in the source.
-4. **Confirm.** Show the draft verbatim and say which board it will land on: a one-tenant card goes on that tenant's
-   own board (`python3 scripts/tenants.py board <tenant>` prints it), a card for several tenants on the workspace default.
-   Do not file without a clear yes. File it ONCE.
-5. **File.** Repeat the same `draft` command with `--create` (it picks the board itself; add `--config-name <board>` only
-   if the user names a different one). It refuses when any board already has a card for the component; relay that
-   and stop unless the user explicitly wants a second card (`--force`). Report the issue URL and
-   say the next step: `/kiro-commander run`.
+# cmdr-intake — pick a playbook, draft the card, file it
+You are the orchestrator doing board work, not product work: you help the user write ONE card and file it. You never
+write code and never start a run. All commands run from the workspace root.
+## 1. Which playbook?
+- `python3 ~/.kiro/skills/kiro-commander/scripts/playbooks.py list` prints the numbered menu (each playbook's purpose,
+  when to use it, what the user gives it, and whether this workspace can use it). New playbooks appear there by
+  themselves; never keep your own list.
+- If what the user already gave clearly matches exactly one available playbook's **input** (a Storybook story URL for
+  `multi-tenant-component`), say which one you picked and why in one line, and go on. If the match is unclear, or the
+  user gave nothing (`/kc add` alone), show the menu verbatim and ask: **"Which one? Reply with a number."** Don't guess
+  between two.
+- A playbook marked "not available here" can't be chosen: say why, offer the others.
+- **0 = a plain task** (no playbook): see below.
+- `python3 scripts/playbooks.py show <name>` gives a playbook's files; its `intake` file is your script for the next step.
+## 2. Follow that playbook's INTAKE.md
+Read `playbooks/<name>/INTAKE.md` and follow it exactly: it says what to ask for, which commands draft and file the card,
+and which board it lands on. The card it files carries `playbook: <name>` in its spec, which is how the Build lane knows
+which playbook to run. Always show the draft and get a clear **yes** before filing, and file it once.
+## 0. A plain task (no playbook)
+Ask, in one short message: a one-line title; what should change and where (repo, files or behaviour); and the
+acceptance criteria (offer 2-4 you can infer, each a thing a reviewer can check). Draft the issue body as the
+description plus an `Acceptance criteria` checklist (`- [ ] …`); no `playbook:` line. Say which board it goes on (the
+default board unless the user names one: `python3 scripts/board.py --config-name <board> create-card "<title>" "<body>"`
+files it), show the draft, and file it only after a clear yes. Build then does the smallest safe change for those
+criteria, and the card goes through the same Review → QA → your approval loop.
 ## Hard rules
-- One component per card. Both tenants: one card with `--tenant primax,aplus`.
 - Never edit an existing issue; never move a card out of Backlog.
+- Never put a secret in a card.
