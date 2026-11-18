@@ -29,6 +29,7 @@ git init -q --bare -b main "$T/origin.git"
 git clone -q "$T/origin.git" "$T/work" 2>/dev/null
 mkdir -p "$T/work/scripts" "$T/work/agents" "$T/work/references"
 cp "$PACK/install.sh" "$T/work/install.sh"; cp "$PACK/scripts/update.sh" "$PACK/scripts/kc.sh" "$T/work/scripts/"
+mkdir -p "$T/work/alias/kc"; cp "$PACK/alias/kc/SKILL.md" "$T/work/alias/kc/"
 echo '{"name":"cmdr-qa","v":1}' > "$T/work/agents/cmdr-qa.json"; echo "# pack" > "$T/work/SKILL.md"
 git -C "$T/work" add -A; git -C "$T/work" commit -q -m "v1"; git -C "$T/work" push -q origin main 2>/dev/null
 mkdir "$T/skills"; git clone -q "$T/origin.git" "$T/skills/kiro-commander" 2>/dev/null
@@ -37,6 +38,7 @@ export KC_PACK="$T/skills/kiro-commander"
 
 out="$($U)"; echo "$out" | grep -q "already up to date" || fail "no-op update should say so"
 [ -f "$T/agents/cmdr-qa.json" ] || fail "update must still repair a missing agent"
+[ -f "$T/skills/kc/SKILL.md" ] || fail "update must install the /kc alias"
 
 echo '{"name":"cmdr-qa","v":2}' > "$T/work/agents/cmdr-qa.json"
 git -C "$T/work" commit -q -am "v2: change agent"; git -C "$T/work" push -q origin main 2>/dev/null
