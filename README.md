@@ -1,0 +1,674 @@
+# kiro-commander
+
+**File a card, approve the plan, get tested draft PRs with screenshots.**
+
+kiro-commander is a board-driven build pipeline for [kiro-cli](https://kiro.dev). An
+orchestrator agent takes cards off a board and runs each one through three lane agents,
+**Build → QA → Review**, in isolated git worktrees. Nothing merges except through a
+SHA-pinned merge gate, and anything risky stops for a person.
+
+- **The board** is GitHub Issues by default (just the `gh` CLI you already have). Monday.com is also supported.
+- **The card** is an issue whose body is the spec. The pipeline moves it with `status:*` labels.
+- **The playbook** `multi-tenant-component` wires one Storybook component through Strapi 5 → Go BFF → Next.js tenant frontends: it posts a plan for your approval, opens one draft PR per changed repo, tests the whole flow on an isolated local stack, and attaches screenshots to the PR.
+- **A live page** opens in your browser while it runs, showing which agent is on which card.
+
+Ported from [super-board](https://github.com/EricTechPro/super-board) (MIT). Stdlib Python, no pip dependencies.
+
+- [Before you start](#before-you-start)
+- [Setup (once)](#setup-once)
+- [Your first run](#your-first-run)
+- [Everyday commands](#everyday-commands)
+- [Alternative: Monday.com](#alternative-mondaycom)
+- [How it works](#how-it-works)
+- [Watching it work](#watching-it-work)
+- [Skills](#skills) · [Playbooks](#playbooks) · [Guards & hooks](#guards--hooks) · [Models](#models)
+- [Where things live](#where-things-live) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting)
+
+---
+
+## Before you start
+
+You don't have to check these by hand: the agent runs a preflight when it starts and
+tells you exactly what is missing. This is the list it checks.
+
+| Need | Check with | Notes |
+|---|---|---|
+| kiro-cli 3.x (the v3 engine) | `kiro-cli --version` | The agents use permission rules that only load on v3. |
+| `git` | `git --version` | |
+| `gh`, logged in | `gh auth status` | If not logged in, run `gh auth login` yourself: it is interactive. |
+| Python 3.9+ | `python3 --version` | Stdlib only. |
+
+**For `multi-tenant-component` cards you also need:**
+
+| Need | Why |
+|---|---|
+| Node and npm (the versions your repos use), Go (for the BFF) | Build runs each repo's checks; QA runs the stack. |
+| `redis-server` (`brew install redis`) | QA starts its own throwaway Redis. |
+| `FONTAWESOME_NPM_TOKEN` exported, if your repos' `.npmrc` uses it | `npm install` in the worktrees needs it. |
+| `STRAPI_LOCAL_EMAIL` and `STRAPI_LOCAL_PASSWORD` in `<workspace>/.kiro/.env.test` | QA logs into its copy of Strapi with these. The file is never printed or committed. |
+| A Strapi `.env` and `.tmp/data.db` in your main `strapi-mt-be-app` checkout | QA copies that database. It never touches your own. |
+| Free ports 1338, 8081, 3101, 6390 | The QA stack. Your own servers (1337, 8080, 3000, 3001) can stay running. |
+| A Playwright runner in the tenant frontend (`@playwright/test`, `playwright.config.*`, `test:e2e`) | Without one, QA still runs the flow and takes the screenshots, but doesn't commit the spec. |
+
+---
+
+## Setup (once)
+
+**1. Install.** Install = copy the pack into `~/.kiro/skills/` and the agents into `~/.kiro/agents/`.
+
+```bash
+git clone <this repo's url> kiro-commander
+cd kiro-commander
+./install.sh
+```
+
+The installer asks whether to add a **`kc`** shortcut to your shell (`kc` = `kiro-cli chat --v3 --agent kiro-commander`).
+Say `y`; it does nothing without a yes. It is safe to re-run: it backs up an existing install and
+any agent file it replaces. **To update later:** `git pull && ./install.sh`.
+
+**2. Open a new terminal** so `kc` exists, and log in to GitHub if you haven't: `gh auth login`.
+
+**3. Export the secrets your repos need**, in the terminal you will start the agent from
+(kiro-cli and every agent it starts inherit that terminal's environment):
+
+```bash
+export FONTAWESOME_NPM_TOKEN=…     # only if your repos' .npmrc uses it
+```
+
+That is all the terminal setup. Everything else happens in chat.
+
+> Without the shortcut, type the long form: `kiro-cli chat --v3 --agent kiro-commander`.
+> Every `/kiro-commander …` below is typed to the agent **inside that chat**, not into your shell.
+
+---
+
+## Your first run
+
+The whole flow, in order. Plan on the first run taking a while: QA's first Strapi boot builds
+its admin panel, which takes several minutes.
+
+### 1. Start the agent in your workspace
+
+```bash
+cd ~/Dev/multi-tenant     # the folder that holds your repos side by side
+kc
+```
+
+It opens with 2–4 lines of preflight: which repos it moved to the base branch, and the exact fix
+for anything marked ❌. Fix those and restart. (Before you onboard, it only reports; it changes nothing.)
+
+### 2. Onboard (once per workspace)
+
+```
+/kiro-commander onboard
+```
+
+It asks one numbered message: the workspace root, GitHub Issues or Monday, which repo(s) are
+boards, and whether it may move your repos to the base branch (it lists exactly what it would
+switch or pull). After a dry run and your **yes** it:
+
+- fast-forwards the repos to the base branch (`dev`, or `main` where there is no `dev`);
+- creates the five `status:*` labels in each board repo;
+- saves the board config(s) under `~/.kiro/kiro-commander/` and binds the workspace;
+- detects each repo's verify commands for the merge gate (see [Configuration](#verify-commands-are-detected-for-you)).
+
+A repo with uncommitted changes, a merge in progress, or local commits not on origin is
+**never touched**, only reported.
+
+For a multi-repo workspace you can bind every repo as its own board and pick a default. A card can
+then be filed in any of them (`run` drains all bound boards), and **the card's repo does not decide
+which repos get PRs**: the card's `tenant` and `component` do. File each card in only one board.
+
+Check it worked: `/kiro-commander status` shows an empty board and no errors.
+
+### 3. Add a card
+
+**For a Storybook component:** give the agent the story URL.
+
+```
+/kiro-commander add http://localhost:6006/?path=/story/tenants-advisors-plus-components-featurecards--default
+```
+
+It works out the tenant from the URL (`tenants-advisors-plus-…` is `aplus`, `tenants-primax-…` is `primax`),
+finds the real component in `storybook-app`, reads its source and stories, and drafts the issue with
+the spec fields and specific acceptance criteria. **You review the draft and say yes** before it files
+anything. It refuses if a card for that component already exists on any board. Use a bare name instead
+of a URL with `--tenant aplus|primax|primax,aplus`.
+
+**For any other card**, open an issue with the `status:backlog` label and a spec in the body
+(or ask the agent: *"file a backlog card: …"*):
+
+```bash
+gh issue create --repo owner/name --label status:backlog \
+  --title "Add a dark-mode toggle to the settings page" \
+  --body "Add a toggle in Settings that switches the app theme and persists the choice."
+```
+
+A card with no spec body is skipped on purpose (see [How a card is selected](#how-a-card-is-selected-for-work)).
+
+### 4. Run
+
+```
+/kiro-commander run
+```
+
+What happens, and when it needs you:
+
+| # | What you see | Your part |
+|---|---|---|
+| 1 | The **live page** opens in your browser when the first card is dispatched. | Keep it open. |
+| 2 | **Build posts a plan** on the issue: what changes in Strapi, the BFF and the frontend, the proposed schema and GraphQL contract, and **exactly which content types and dynamic zones the component is added to**. The card waits in *In Progress*. | **Read it, then reply on the issue:** `approved` on its own line, or `not approved: <what to change>`. The agent is watching the issue and resumes by itself. After a "not approved" it posts a revised plan (up to 3 times). |
+| 3 | Build writes the code in worktrees and opens **one draft PR per changed repo** into `dev`. The card moves to *In Review*. | None. |
+| 4 | **QA** starts an isolated stack from the PR branches, writes and runs the Playwright spec, and posts a table of **screenshots** on the frontend PR: Strapi fields filled, after publish, and the frontend at desktop and mobile, for the first add and for each variant. | None. Open `http://localhost:3101` while it runs if you want to watch. |
+| 5 | **Review** checks the PRs and merges through the gate when everything is green. Anything touching schema, auth or money, or a very large diff, **stops at a human gate**. | If it stops: review the PRs and merge in order **Strapi → BFF → Frontend**. |
+| 6 | The card moves to *Dev Testing* with the PR links in a comment. The live page shows a final "run ended" snapshot. | Done. |
+
+Each lane leaves one readable comment on the issue (PR table, checks, acceptance criteria with
+evidence, what wasn't verified, and the next step). The JSON the next lane reads is folded under
+a collapsed section.
+
+### 5. Afterwards
+
+- `/kiro-commander status` shows where every card is.
+- `/kiro-commander stop` stops cleanly and comments on in-flight cards; the next `run` resumes them.
+- QA stops its own stack when it finishes. If something died mid-run:
+  `bash ~/.kiro/skills/kiro-commander/scripts/stack.sh down --name <issue number>`.
+- Logs for a card's stack stay in `~/.kiro/kiro-commander/stacks/<issue number>/`.
+- PRs you merge by hand skip the merge gate, so remove their worktrees yourself (see [Where things live](#where-things-live)).
+
+---
+
+## Everyday commands
+
+Typed to the agent in a kiro-cli chat (`kc`), not into your shell.
+
+| Command | What it does |
+|---|---|
+| `/kiro-commander onboard` | One-time setup for a workspace. |
+| `/kiro-commander add <storybook url \| Name> [--tenant …]` | Draft and file a multi-tenant component card (asks before filing). |
+| `/kiro-commander run [--low\|--high] [--model <m>]` | Drain the board: Build → QA → Review for every ready card. |
+| `/kiro-commander status` | Read-only snapshot of every card by lane, what's in flight, and why anything is blocked. |
+| `/kiro-commander stop` | Stop cleanly; the next `run` resumes. |
+| `/cmdr-collect [source]` | Find problems and file verified Backlog cards. |
+| `/cmdr-ui-refine` | Critique → refine loop for one page or component. |
+| `/cmdr-visual [recap\|plan\|path]` | One self-contained HTML page. |
+| `/cmdr-git-sync` | Commit per change, pull, push without force. |
+
+To run the scripts by hand instead: `onboard.py` with no flags in a terminal is the interactive wizard,
+or `onboard.py --provider github --repo owner/name [--write]`; `preflight.py [--check]` syncs or
+reports on its own.
+
+---
+
+## Alternative: Monday.com
+
+Same onboard → run flow; a card is a Monday item, status is a Status-column label,
+and the spec lives in a Task Spec column the wizard auto-detects. The one extra
+step is a **token**.
+
+**1. Set the token.** Get it from Monday → avatar (bottom-left) → **Developers** →
+**My Access Tokens**. It is a secret: `onboard.py` reads it from the environment,
+never stores it in the pack, and never prints it.
+
+```bash
+export MONDAY_API_TOKEN="your-token"
+```
+
+> Export it in the **same terminal session** you launch kiro-cli from, so the
+> agent's shells inherit it. A token exported in a separate tab is **not** visible
+> to the agent.
+
+**2. Onboard**, picking **monday**. The agent searches your boards by name, auto-detects
+the Status + Task Spec columns, and writes the config on your OK:
+
+```
+/kiro-commander onboard
+```
+
+```bash
+python3 scripts/onboard.py --provider monday            # dry run: shows the plan
+python3 scripts/onboard.py --provider monday --write     # writes the config
+# more than one board? add:  --board "<name or id>"   (or --search <text> to find its id)
+```
+
+**3. Smoke-test**, then add a card to the **Backlog** column with a spec in its
+Task Spec column, and run — exactly like GitHub:
+
+```bash
+python3 scripts/board.py list-ready
+```
+```
+/kiro-commander run
+```
+
+---
+
+## How it works
+
+```
+   You (board)                 kiro-commander run              GitHub
+   ──────────                  (your terminal)                 ──────
+   card → Backlog
+                        ──►  commander pulls it, grades it
+                             dispatches Build (subagent)   ──►  draft PR opens
+   (multi-tenant-component posts its plan + proposed schema as a comment)
+   you reply "approved" ──►  Build → QA → Review lanes run
+   card → In Progress        (watch each lane stream in the terminal)
+   card → In Review                                           test commits pushed
+   card → Dev Testing   ◄──  Review merges through the gate ──►  merged to dev
+   (PR links posted back as a card comment)
+```
+
+**Four surfaces:**
+- **The board** (GitHub Issues by default, or Monday) — state + control. You watch
+  cards move and act only at the one approval gate.
+- **The live page** — a local HTML page that opens when a run starts and shows which
+  agent is on which card (see [Watching it work](#watching-it-work)).
+- **The terminal** — the live execution view. The orchestrator session and each
+  lane subagent stream their work (kiro-cli shows subagent progress inline).
+- **GitHub pull requests** — the draft PRs you do final review on (this is where
+  the work lands regardless of which board you drive).
+
+**The one human gate:** a `multi-tenant-component` card parks in **In Progress** with its plan in a
+comment: what changes per layer, the proposed schema, and exactly which content types and dynamic zones the
+component is added to. Reply **`approved`** on the issue and the agent resumes by itself (it polls the
+issue while you review, for up to 30 minutes; after that, tell it `continue`). Reply
+**`not approved: <reason>`** and it posts a revised plan for another look, up to 3 times.
+A card the merge gate won't merge (schema, auth, money, a very large diff) stops with a 🛑 handoff
+telling you what to merge and in what order.
+
+---
+
+## Watching it work
+
+The pack is terminal-first, plus one optional live page. You watch the pipeline four
+ways, each for a different purpose:
+
+**0. The live page.** `/kiro-commander run` opens `~/.kiro/kiro-commander/dashboard/index.html`
+in your browser after the first card is dispatched. Cards sit in lanes (Backlog, In Progress,
+In Review, Blocked, Merged); each in-flight card has a Build → QA → Review stepper, a pulsing
+step and "cmdr-qa working · 3m" while that lane agent is on it, its PR links, and its last
+handoff. It reloads every 5 s, needs no server or network, and ends with a static "run ended"
+snapshot when the queue drains. It is read-only and shows titles and lane summaries, never card
+bodies. Lanes report start/finish with `scripts/dashboard.py event` (see each lane skill); without
+events the page still shows each card's stage from board state and handoffs.
+
+**1. The terminal — the live view.** While `/kiro-commander run` is going, kiro-cli
+streams each lane subagent inline (the `subagent` tool shows progress as it works).
+This is where you see the agents actually building, testing, and reviewing in real
+time.
+
+**2. `/kiro-commander status` — a snapshot of the board.** A read-only 80-column
+Kanban you can run any time (even mid-run — it mutates nothing). It shows every card
+by lane, which cards are in flight, why anything is blocked, and a health line:
+
+```
+📊 kiro-commander · 6 card(s) across 1 board(s)
+────────────────────────────────────────────────────────────────────────────────
+┌─ Backlog     [2] ────────────────────────────────────────────────────────────┐
+│ #2 #1   (queued, collapsed)                                                  │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌─ In Progress [1] ────────────────────────────────────────────────────────────┐
+│ 🔨 #3  Refactor the auth guard                                               │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌─ In Review   [1] ────────────────────────────────────────────────────────────┐
+│ ✏️ #4  Fix pagination off-by-one on the dashboard list                       │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌─ Blocked     [1] ────────────────────────────────────────────────────────────┐
+│ 🔐 #5  Wire up billing webhook                                               │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌─ Dev Testing [1] ────────────────────────────────────────────────────────────┐
+│ #6   (merged, collapsed)                                                     │
+└──────────────────────────────────────────────────────────────────────────────┘
+▎Workers       🔨 Builder #3 · ✏️ Reviewer #4
+▎Block reasons 🔐 ×1  missing creds  #5
+▎Health        queue: 2 ready · in flight: 2 · blocked: 1 · done: 1
+```
+
+It reads the board through the same provider layer as everything else, so it renders
+identically for GitHub Issues and Monday, and aggregates across every board a
+workspace binds.
+
+**3. `/cmdr-visual` — an on-demand HTML picture.** When you want a shareable visual
+rather than a terminal snapshot, `cmdr-visual` renders one self-contained HTML page:
+a **recap** of a drained card's branch/PR, a **plan**, or an interactive **map** of a
+system or of the pack itself. It's a point-in-time artifact you generate and open in
+a browser — not a live monitor.
+
+```
+/cmdr-visual recap                            # visual recap of the current branch's changes
+/cmdr-visual map ~/.kiro/skills/kiro-commander/skills   # interactive map of the pack
+```
+
+**Publish a map to GitHub Pages (stable URL).** super-board ships its skill map as a
+published page; you can do the same. From your project repo:
+
+```bash
+# the kiro-commander pack itself → docs/kiro-commander/index.html
+bash ~/.kiro/skills/kiro-commander/skills/cmdr-visual/scripts/publish-map.sh pack
+
+# a skills dir in your own project → docs/<slug>/index.html
+bash .../publish-map.sh project --skills-dir src/skills --out-slug my-map
+```
+
+It renders the self-contained HTML into `docs/`, installs a minimal Pages workflow
+(`.github/workflows/pages.yml`) if your repo doesn't have one, and prints the URL the
+map will live at (e.g. `https://<owner>.github.io/<repo>/kiro-commander/`). Commit
+`docs/` + the workflow, push to `main`, and set **Settings → Pages → Source: GitHub
+Actions** once. After that, every push that changes `docs/` republishes.
+
+---
+
+### QA's test stack
+
+For `multi-tenant-component` cards, QA starts its own copy of the stack from the PR
+worktrees (`scripts/stack.sh`): Strapi on 1338, the BFF on 8081, the frontend on 3101,
+a copy of your Strapi database and a throwaway Redis on 6390. You can open
+`http://localhost:1338/admin` or `http://localhost:3101` while QA runs to watch. It
+never touches your own servers or data, and QA stops it when it finishes. Logs stay
+in `~/.kiro/kiro-commander/stacks/<card id>/`. By hand:
+
+```bash
+bash ~/.kiro/skills/kiro-commander/scripts/stack.sh up --name try --tenant aplus \
+  --strapi ~/Dev/multi-tenant/strapi-mt-be-app --bff ~/Dev/multi-tenant/bff-api-layer \
+  --frontend ~/Dev/multi-tenant/advisorsplus-app-fe
+bash ~/.kiro/skills/kiro-commander/scripts/stack.sh down --name try
+```
+
+---
+
+## Skills
+
+**9 skills (6 you type, 3 the board runs).** Faithfully ported from super-board,
+repurposed to the board + kiro-cli `subagent` architecture.
+
+**You type — 6 skills**
+
+| Skill | What it does |
+|---|---|
+| `kiro-commander` | Orchestrator: drains the board, grades + routes each card through Build → QA → Review, merges when green. Verbs: `onboard · status · run · stop`. |
+| `cmdr-intake` | Turns a Storybook URL into a ready `multi-tenant-component` card: resolves the real component and tenant, reads it, drafts the spec and acceptance criteria, files it on your yes (`/kiro-commander add`). |
+| `cmdr-collect` | Finds problems (issues, PRs, architecture) and files verified Backlog cards. |
+| `cmdr-ui-refine` | Critique → refine loop that polishes one page or component. |
+| `cmdr-visual` | One self-contained HTML page: branch recap, plan, or codebase map. |
+| `cmdr-git-sync` | Commit per logical change, pull, push without force, report. |
+
+**The board runs — 3 lanes**, each as its own kiro-cli agent (`agents/`, installed to
+`~/.kiro/agents` by `install.sh`). Start runs with `kc` (or `kiro-cli chat --v3 --agent kiro-commander`);
+the orchestrator can start only these three lanes, and each lane gets least-privilege
+tools: only Review merges (through the gate), Review cannot write files, and none can
+force-push, push to a base branch, or read `.env` files.
+
+Lanes share nothing but the card, so each one ends by posting a **handoff** comment
+(a headline, a PR table, a checks table and a "Next" line, with the JSON the next lane reads folded underneath) that the next lane reads first.
+Build → QA lists every changed repo's worktree, branch, PR and gate results. QA → Review
+gives per-criterion verdicts, evidence and the test command. Review → Build (on a bounce)
+lists findings with file:line. `scripts/handoff.py` refuses a handoff missing a required
+field. You can read every handoff on the issue.
+
+| Skill | What it does |
+|---|---|
+| `cmdr-build` | Builder lane: worktree, smallest safe change, tests, draft PR. Loads a playbook when the card names one. |
+| `cmdr-qa` | Tester lane: evidence, committed Playwright spec, screenshots, or bounce back to Build. |
+| `cmdr-review` | Reviewer lane: own hypotheses first, remembers prior findings, SHA-pinned merge gate. |
+
+---
+
+## Playbooks
+
+A **playbook** is the card-type-specific plan the Build lane runs. The system is
+board-agnostic; a playbook is a subset of what it can do.
+
+| Playbook | Card field | What it builds |
+|---|---|---|
+| `multi-tenant-component` | `playbook: multi-tenant-component` | One existing Storybook component → Strapi → Go BFF → Primax / Advisors Plus frontends. Follows the workspace `component-integration` skill and each repo's steering, with the one approval gate and one draft PR per changed repo. |
+
+A card with no playbook runs the generic Build → QA → Review flow. Add a
+playbook = one folder under `playbooks/<name>/PLAYBOOK.md`.
+
+**Card spec fields** (`/kiro-commander add` writes these for you; the issue body can hold other text around them):
+
+```yaml
+playbook: multi-tenant-component
+tenant: aplus            # primax | aplus | primax,aplus
+component: FeatureCards
+source: storybook-app/src/components/molecules/advisors-plus/FeatureCards/
+```
+
+`tenant` decides which frontend repo gets a PR (`aplus` → `advisorsplus-app-fe`, `primax` → `primax-app-fe`). The
+repo the issue lives in doesn't matter. The playbook builds only the layers that are missing on `dev`: a
+component already wired in Strapi and the BFF may need only a frontend PR.
+
+---
+
+## Guards & hooks
+
+Python stdlib, JSON in / JSON out. These hooks are the pack's security layer:
+kiro-cli has no built-in policy that blocks protected-branch pushes or
+credential-file reads, so these guards enforce it. Wire them in as kiro-cli hooks
+(PreToolUse) so they run before the matching tool call.
+
+| Hook | What it blocks |
+|---|---|
+| `guard-worktree-path.py` | `git worktree add` outside the allowed worktree root |
+| `guard-secrets.py` | Reading or piping dotenv files, SSH keys, credential files |
+| `guard-protected-push.py` | Direct / force pushes to `main`/`master`/base branch |
+
+---
+
+## Models
+
+A cheap router (`scripts/router.py`) grades each card **easy / medium / hard**;
+the lane subagents take a per-subagent `model` override by grade. Easy cards use
+a small fast model, hard cards the session model — same idea as super-board's
+router. Map the tiers to whatever models `kiro-cli chat --list-models` exposes.
+
+---
+
+## Where things live
+
+Two folders under `~/.kiro` are both named `kiro-commander`. They hold different
+things, on purpose:
+
+| | The pack (code) | The registry (your state) |
+|---|---|---|
+| Path | `~/.kiro/skills/kiro-commander/` | `~/.kiro/kiro-commander/` |
+| Holds | skills, scripts, hooks, playbooks | board configs, workspace bindings, lane worktrees |
+| Changes when | you reinstall or update | you run `onboard`, or a lane runs |
+| Safe to replace | yes, that is what `install.sh` does | no, this is your setup |
+
+```
+~/.kiro/kiro-commander/                 the registry
+├── configs/<name>.json                 one named board config (a GitHub repo or a Monday
+│                                       board); reusable by many workspaces
+├── workspaces/<slug>/bindings.json     which configs a workspace uses, its workspace_root,
+│                                       and the default (slug = folder name + short path hash)
+├── worktrees/<name>/                   git worktrees the lanes build in; move them with
+│                                       KIRO_COMMANDER_WORKTREE_ROOT
+├── stacks/<card id>/                   QA's isolated test stack: per-service env files,
+│                                       logs, a copy of the Strapi DB (removed on `down`)
+├── runs/<run>/events.jsonl             lane start/finish events behind the live page
+└── dashboard/index.html                the live page (`dashboard.py start|stop`)
+```
+
+**Why they are split**
+- `install.sh` replaces the pack folder and moves the old copy to
+  `kiro-commander.bak.<timestamp>` beside it. State kept inside the pack would be moved
+  away on every reinstall, and git worktrees store absolute paths, so moving one breaks it.
+- One board config can serve several workspaces, and one workspace can bind several boards.
+- Account-specific ids stay out of the pack. Secrets are stored in neither folder: GitHub
+  uses `gh auth`, and Monday reads `MONDAY_API_TOKEN` from your environment.
+- A frontend worktree with its `node_modules` is gigabytes. It does not belong in a folder
+  Kiro scans for skills.
+
+**Everywhere else.** The board is GitHub Issues or Monday. Branches and draft PRs live in
+your own repos, as do maps published with `publish-map.sh` (`docs/<slug>/`). Your project's
+own `.kiro/` (steering, skills) stays in your repo, and the lanes and playbooks read it from
+there.
+
+**Worktree housekeeping.** A Build lane leaves its worktree in place. When the Review lane
+merges a PR through `merge_gate.sh`, the gate then removes that repo's merged worktrees
+under `worktrees/` and their branches. It runs `hooks/cleanup-wt.py --post-merge --managed-only`,
+and only after GitHub reports the PR as MERGED. It touches nothing else. Your own
+branches and worktrees stay, and so do worktrees with an open PR or uncommitted changes.
+Each run writes a recovery file (`.git/cleanup-wt/<timestamp>.tsv`) with every removed
+branch's SHA. Restore one with `git branch <name> <sha>`.
+
+PRs you merge yourself (on GitHub, or past a human gate) skip the gate, so clean those up
+by hand from the repo:
+
+```bash
+git worktree list                                              # what exists
+git worktree remove ~/.kiro/kiro-commander/worktrees/<name>
+git branch -d <branch>
+# or only the pack's merged worktrees (what the gate runs; dry run first):
+python3 ~/.kiro/skills/kiro-commander/hooks/cleanup-wt.py --managed-only
+python3 ~/.kiro/skills/kiro-commander/hooks/cleanup-wt.py --managed-only --apply
+```
+
+---
+
+## Configuration
+
+Configs are written by `onboard` into the registry under
+`~/.kiro/kiro-commander/configs/<name>.json` (never inside the pack), and are
+editable by hand. Tokens are **never** stored here. `provider` selects the backend
+and decides which keys apply.
+
+**Keys for every provider**
+
+| Key | Meaning |
+|---|---|
+| `provider` | `"github"` (default) or `"monday"` |
+| `labels` | the five status labels (Backlog / In Progress / In Review / Dev Testing / Blocked) |
+| `require_spec` | `true` (default) = only cards carrying a spec are buildable; others in the queue column are skipped |
+| `approval_reply` | the word that unblocks the one human gate (`approved`) |
+| `base_branch` | branch to cut feature branches from (`dev`) |
+| `repos` | local paths of the repos the lanes build in |
+| `merge_policy` | `auto_max_lines` + `human_keywords` that force a human gate |
+| `verify_commands` | per-repo build/test command the merge gate runs in the PR worktree. **Onboard fills these in for you** by scanning every repo in the workspace (see below). A repo with none never auto-merges (the gate hands it to you). Keys are `owner/name`. |
+
+**GitHub Issues keys**
+
+| Key | Meaning |
+|---|---|
+| `repo` | `owner/name` the issues live in |
+| `spec_marker` | optional marker in the issue body; the spec is the text after it (default: whole body) |
+
+**Monday.com keys**
+
+| Key | Meaning |
+|---|---|
+| `board_id` | numeric board id |
+| `columns.status` / `columns.spec` | Status + Task Spec column ids (auto-detected by onboard) |
+| `spec_source` | `"column"` (default) reads the spec from `columns.spec`; `"updates"` reads the newest update starting with `spec_marker` |
+| `spec_marker` | marker for `spec_source:"updates"` (default `spec:`) |
+| `include_subitems` | `true` to also drain spec'd **subtasks**, not just top-level items (default off) |
+| `subitems.board_id` / `subitems.columns` | the subitem board's own id + its status/spec column ids (they differ from the parent board's) |
+
+### QA's browser tests are mostly shared
+The QA lane's Playwright steps (Strapi login, domain, throwaway page, publish, polling, screenshots) live in
+`playbooks/multi-tenant-component/e2e/kc-helpers.ts` and are copied once into each frontend repo. A new
+component's spec only adds its field names and assertions, which is what keeps QA short.
+
+### Verify commands are detected for you
+
+`onboard` scans each git repo in the workspace (the root and its direct children with a
+GitHub `origin`) and writes a verify command per repo into the board config:
+
+| Repo looks like | Verify command |
+|---|---|
+| Node / TypeScript | typecheck (`typecheck` script, else `tsc --noEmit`) · `CI=1 … test` · `… build` |
+| Strapi app | regenerate types and require no diff (the admin build is skipped: minutes, GBs of RAM) |
+| Go | `make schema` if present · gofmt on the files the PR changed · `go vet` · `go build` · `go test` |
+| Python | `pytest` |
+
+Two things keep the commands honest. For Go, onboard probes the base branch once in a
+throwaway worktree, and any package already failing vet or tests there is excluded by
+name (the reason is printed), so old debt can't block every merge. Lint and dependency
+installs are left out on purpose: lint is style, and installs need registry tokens (the
+Build lane has already installed deps in the worktree).
+
+Commands you edit by hand are never overwritten. To re-scan after adding a repo:
+
+```bash
+python3 ~/.kiro/skills/kiro-commander/scripts/onboard.py --detect-verify           # preview
+python3 ~/.kiro/skills/kiro-commander/scripts/onboard.py --detect-verify --write   # add missing ones
+```
+
+**Secrets:** GitHub uses `gh auth`; Monday reads `MONDAY_API_TOKEN` from the env.
+Neither is written to disk by this pack.
+
+### How a card is selected for work
+
+`list-ready` returns a card only when **both** are true:
+1. its status is the `queue` state (`status:backlog` on GitHub, the `Backlog`
+   Status label on Monday), and
+2. it carries a non-empty **spec** (unless `require_spec:false`).
+
+So your backlog can safely hold admin/non-dev items — notes, chores, goals — and
+they are **never** picked up, because they have no spec. Only a card you
+deliberately write a spec on drains.
+
+Where the spec lives depends on the provider:
+- **GitHub:** the issue **body** (or the text after `spec_marker`, if set).
+- **Monday:** the Task Spec **column** (or the newest update when
+  `spec_source:"updates"`). With `include_subitems:true`, spec'd **subtasks** are
+  surfaced as cards too, each carrying its own board id so status moves land on
+  the subitem board.
+
+A spec line looks like this (the `multi-tenant-component` playbook's format — a generic card can
+be a plain sentence):
+
+```
+playbook: multi-tenant-component | tenant: aplus | component: Hero | source: <storybook url or folder>
+```
+
+---
+
+## Troubleshooting
+
+**Any provider**
+
+| Symptom | Cause / fix |
+|---|---|
+| `/kiro-commander` does nothing | Not installed into the skills dir yet. Run `install.sh`, or just drive it in plain English. |
+| `kc: command not found` | Open a new terminal after `./install.sh`, or re-run it with `KC_ADD_SHORTCUT=yes ./install.sh`. The long form always works: `kiro-cli chat --v3 --agent kiro-commander`. |
+| The agent fails with "Mode … not found" | You started it on the v2 engine. Use `kc`, or add `--v3`. |
+| Preflight shows ❌ for a secret | Export it (for example `FONTAWESOME_NPM_TOKEN`) in the terminal you start `kc` from, then restart `kc`. |
+| You replied `approved` and nothing happened | It must be a comment on the card's issue, with the word `approved` alone on its own line (not "approved, thanks"). The agent waits up to 30 minutes after posting the plan; after that, say `continue` in chat. |
+| The live page didn't open | It opens on macOS after the first card is dispatched. Open `~/.kiro/kiro-commander/dashboard/index.html` yourself. |
+| QA says a port is in use | A previous stack is still up: `bash ~/.kiro/skills/kiro-commander/scripts/stack.sh down --name <issue number>`. |
+| `/kiro-commander add` rejects a URL | It expects a story id like `tenants-advisors-plus-components-<name>--<story>`. Pass the component name with `--tenant aplus` instead. |
+| `list-ready` returns `[]` but you have Backlog cards | Usually **no spec**: a Backlog card with an empty spec is intentionally skipped (`require_spec`). Add a spec (GitHub: the issue body; Monday: the Task Spec column). Also confirm the status label matches the config exactly. |
+
+**GitHub Issues**
+
+| Symptom | Cause / fix |
+|---|---|
+| `gh CLI not found` / `gh auth` errors | Install the GitHub CLI and run `gh auth login`. Check with `gh auth status`. |
+| Card never moves / `could not add label` | The `status:*` labels are missing. Re-run `/kiro-commander onboard` (it creates all five — backlog, in-progress, in-review, dev-testing, blocked), or make them with `gh label create status:<state> --repo owner/name`. |
+| `could not infer repo` on onboard | You're not in the repo directory. Pass `--repo owner/name` explicitly. |
+| Issue in Backlog but not picked up | Its body is empty, or it's missing the `status:backlog` label. The body **is** the spec. |
+
+**Monday.com**
+
+| Symptom | Cause / fix |
+|---|---|
+| `set MONDAY_API_TOKEN first` | The agent's shell can't see the token. A terminal `export` only lives in that terminal — the agent runs in a separate subprocess. Export the token in the same terminal session you launched kiro-cli from so its shells inherit it. |
+| `multiple boards — pass --board` | Run the interactive wizard (`python3 scripts/onboard.py`) and search by name, or pass `--board "<name or id>"`. The wizard pages through **all** boards and hides `Subitems of …` sub-boards. |
+| Target board not in the list | It was past the old 50-board cap (fixed — onboard now pages through everything) or your token's user isn't a member of that board. |
+| `GraphQL error: Variable "$col" … expecting type "ID!"` | Monday API version type mismatch (fixed — `column_id` is `ID!` in 2024-10). If a different variable throws this, flip its type in the offending query. |
+| Spec on a **subtask** not picked up | Set `include_subitems:true` and fill `subitems.board_id` + `subitems.columns` (the subitem board has its own column ids). |
+| Spec typed in the wrong column | A board can have two text columns that look identical. Confirm the spec is in the column whose id is `columns.spec`; the wizard reports the column by its **title**. |
+
+> **Note on Monday `list-ready` performance:** on Monday the status filter runs
+> **client-side** (fetch items, compare the Status text) because Monday's
+> server-side `items_page` rule filter is unreliable across API versions. On a
+> large board this means several paged API calls per `list-ready` — fine for
+> hundreds of items, worth revisiting at thousands. GitHub Issues filters
+> server-side via `gh issue list --label`, so it doesn't have this cost.
+
+---
+
+MIT. Ported from [super-board](https://github.com/EricTechPro/super-board) (MIT © Eric Tech).

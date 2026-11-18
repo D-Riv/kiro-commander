@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""approval.py — the plan-approval gate: wait for the human's verdict on a card.
+
+  approval.py [--config-name N | --config P] check <id>
+  approval.py [--config-name N | --config P] wait  <id> [--timeout 1800] [--interval 20]
+
+The verdict is read from the card's comments AFTER the newest plan comment (the one carrying the
+marker `kc-plan` or, on older cards, `APPROVAL NEEDED`):
+  a line that is exactly `approved`                       -> approved
+  a comment whose first line starts `not approved` or `changes`
+      (`not approved: <reason>`, `changes: <reason>`; the reason may continue on later lines)
+                                                           -> rejected, with the reason
+The newest verdict wins. Prints one JSON object {state: approved|rejected|pending, reason, revision}
+where `revision` counts plan comments (1 = first plan). Exit: 0 approved · 4 rejected · 5 timed out
+(still pending) · 2 board error. `wait` polls so the orchestrator resumes the moment you reply on
+the card. stdlib only.
+"""
+from __future__ import annotations
+import argparse, json, re, subprocess, sys, time
+from pathlib import Path
+
+BOARD = Path(__file__).resolve().parent / "board.py"
+PLAN_MARKERS = ("kc-plan", "APPROVAL NEEDED")
+MAX_REVISIONS = 3
+_REJECT = re.compile(r"^\W*(not\s+approved|changes)\b[\s:,\-—]*(.*)$", re.I | re.S)
+
+
+def _plain(body: str) -> str:
+    return re.sub(r"<[^>]+>", "", body or "")
+
+
+def _is_approved(body: str) -> bool:
+    for line in _plain(body).splitlines():
+        if line.strip().lstrip(">").strip().lstrip("*-").strip().strip(".!*").strip().lower() == "approved":
+            return True
+    return False
+
+
+def _rejection(body: str) -> str | None:
+    """The reason when the comment starts `not approved` / `changes`, else None."""
+    text = _plain(body).strip().lstrip(">").strip()
+    m = _REJECT.match(text)
+    if not m:
+        return None
+    return m.group(2).strip() or "(no reason given)"
+
+
+def decide(updates: list[dict]) -> dict:
+    raw = [u.get("body") or "" for u in updates]  # the marker is an HTML comment, so test it before stripping tags
+    bodies = [_plain(b) for b in raw]
+    plans = [i for i, b in enumerate(raw) if any(m in b for m in PLAN_MARKERS)]
+    revision = len(plans)
+    start = plans[-1] + 1 if plans else 0
+    verdict = {"state": "pending", "reason": "", "revision": revision}
+    for b in bodies[start:]:
+        # a plan comment quotes "reply approved", never a bare line, so bot text can't approve
+        reason = _rejection(b)
+        if reason is not None:
+            verdict.update(state="rejected", reason=reason)
+        elif _is_approved(b):
+            verdict.update(state="approved", reason="")
+    if verdict["state"] == "rejected" and revision >= MAX_REVISIONS:
+        verdict["reason"] += f"  [revision cap {MAX_REVISIONS} reached: set the card Blocked for a human]"
+    return verdict
+
+
+def fetch(cfg: list[str], item_id: str) -> list[dict]:
+    p = subprocess.run([sys.executable, str(BOARD), *cfg, "get-card", str(item_id)], capture_output=True, text=True)
+    if p.returncode != 0:
+        sys.stderr.write(p.stderr)
+        sys.exit(2)
+    return json.loads(p.stdout or "{}").get("updates") or []
+
+
+def wait(cfg, item_id, timeout, interval, fetch_fn=fetch, sleep=time.sleep, clock=time.monotonic) -> dict:
+    end = clock() + timeout
+    while True:
+        v = decide(fetch_fn(cfg, item_id))
+        if v["state"] != "pending" or clock() >= end:
+            return v
+        sleep(min(interval, max(0, end - clock())))
+
+
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--config-name")
+    ap.add_argument("--config")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("check").add_argument("item_id")
+    w = sub.add_parser("wait")
+    w.add_argument("item_id")
+    w.add_argument("--timeout", type=int, default=1800)
+    w.add_argument("--interval", type=int, default=20)
+    a = ap.parse_args(argv)
+    cfg = (["--config-name", a.config_name] if a.config_name else []) + (["--config", a.config] if a.config else [])
+    v = decide(fetch(cfg, a.item_id)) if a.cmd == "check" else wait(cfg, a.item_id, a.timeout, a.interval)
+    print(json.dumps(v))
+    return {"approved": 0, "rejected": 4}.get(v["state"], 5)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

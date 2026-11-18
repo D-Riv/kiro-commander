@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""handoff.py — the structured note one lane leaves for the next, stored on the card.
+
+Lanes run as separate agents with no shared memory, so everything the next lane needs
+is written to the card as ONE comment: a readable header line plus a fenced JSON block.
+It lives on the board, not in a worktree, so it survives stop/run, worktree cleanup and
+a different machine, and you can read it on the issue.
+
+  handoff.py [--config-name N | --config P] write <item_id> (--file <path|-> | --json '<obj>')
+  handoff.py [--config-name N | --config P] read  <item_id> [--from build|qa|review] [--to <lane>]
+
+write validates the payload for its lane (exit 2 on a missing field, nothing posted),
+stamps `v`, `item_id` and `at`, and posts it through board.py. read prints the NEWEST
+matching handoff as JSON (exit 3 when there is none). Parsing tolerates Monday, whose
+updates come back as HTML. stdlib only.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import html
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+BOARD = Path(__file__).resolve().parent / "board.py"
+MARKER = "kc-handoff"
+VERSION = 1
+LANES = ("build", "qa", "review")
+TARGETS = ("qa", "review", "build", "human", "done")
+
+# What each lane MUST tell the next one. Everything else in the payload is kept as-is.
+REQUIRED = {
+    "build": {"top": ["repos", "gates"], "repos": ["repo", "role", "branch", "worktree", "pr"]},
+    "qa": {"top": ["result", "acs"], "acs": ["ac", "result"]},
+    "review": {"top": ["result"]},
+}
+RESULTS = {"qa": ("pass", "fail"), "review": ("merged", "bounced", "human-gated", "blocked")}
+
+
+class HandoffError(Exception):
+    pass
+
+
+def validate(p: dict) -> None:
+    def need(obj, keys, where):
+        missing = [k for k in keys if obj.get(k) in (None, "", [])]
+        if missing:
+            raise HandoffError(f"{where} is missing: {', '.join(missing)}")
+
+    need(p, ["from", "to", "summary"], "handoff")
+    if p["from"] not in LANES:
+        raise HandoffError(f"from must be one of {LANES}, got {p['from']!r}")
+    if p["to"] not in TARGETS:
+        raise HandoffError(f"to must be one of {TARGETS}, got {p['to']!r}")
+    lane = p["from"]
+    rules = REQUIRED[lane]
+    need(p, [k for k in rules["top"] if k != "gates"], f"{lane} handoff")
+    if lane == "build":
+        if not isinstance(p.get("gates"), list):
+            raise HandoffError("build handoff needs gates: a list of {cmd, result} (empty only if none ran)")
+        for i, r in enumerate(p["repos"]):
+            need(r, rules["repos"], f"repos[{i}]")
+    if lane in RESULTS and p["result"] not in RESULTS[lane]:
+        raise HandoffError(f"{lane} result must be one of {RESULTS[lane]}, got {p['result']!r}")
+    if lane == "qa":
+        for i, a in enumerate(p["acs"]):
+            need(a, rules["acs"], f"acs[{i}]")
+        if p["result"] == "pass":
+            need(p, ["local_tests"], "qa pass handoff")
+    if lane == "review" and p["result"] == "bounced":
+        need(p, ["findings"], "review bounce handoff")
+        for i, f in enumerate(p["findings"]):
+            need(f, ["severity", "file", "issue"], f"findings[{i}]")
+
+
+LANE_ICON = {"build": "🔨", "qa": "🧪", "review": "🔍"}
+RESULT_ICON = {"pass": "✅", "fail": "❌", "merged": "🎉", "bounced": "↩️", "human-gated": "🛑", "blocked": "⛔", "skipped": "⏭"}
+NEXT = {"qa": "QA starts an isolated stack from these branches.", "review": "Review checks the PRs against the evidence.",
+        "build": "Build picks the card up again and fixes the items above.", "done": "Nothing left to do."}
+
+
+def _cell(v) -> str:
+    return str(v if v not in (None, "") else "—").replace("|", "\\|").replace("\n", " ")
+
+
+def _table(head: list[str], rows: list[list]) -> str:
+    out = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    return "\n".join(out + ["| " + " | ".join(_cell(c) for c in r) + " |" for r in rows])
+
+
+def _pr(r: dict) -> str:
+    repo, pr = str(r.get("repo", "")), r.get("pr")
+    if re.fullmatch(r"[\w.-]+/[\w.-]+", repo) and isinstance(pr, int):
+        return f"[{repo.split('/')[1]}#{pr}](https://github.com/{repo}/pull/{pr})"
+    return f"{repo}#{pr}"
+
+
+def _evidence(items) -> str:
+    return "<br>".join(f"[{Path(str(e)).name}]({e})" if str(e).startswith("https://") else f"`{e}`" for e in items or [])
+
+
+def render(p: dict) -> str:
+    """A readable markdown comment (headline, tables, next step) with the exact JSON the next
+    lane parses folded under <details>. Everything the parser needs stays in the JSON block."""
+    lane, to = p["from"], p["to"]
+    badge = RESULT_ICON.get(p.get("result", ""), "")
+    out = [f"## {LANE_ICON[lane]} {lane.title() if lane != 'qa' else 'QA'} → {to.title() if to != 'qa' else 'QA'} {badge}".rstrip(),
+           f"> {p['summary']}"]
+    if p.get("tenant") and p["tenant"] != "-":
+        out.append(f"**Tenant:** `{p['tenant']}`")
+    if p.get("repos"):
+        out += ["### Pull requests", _table(["Layer", "PR", "Branch", "Head"],
+                [[r.get("role"), _pr(r), f"`{r.get('branch')}`", f"`{str(r.get('head', ''))[:9]}`" if r.get("head") else ""] for r in p["repos"]])]
+    if p.get("gates"):
+        out += ["### Checks", _table(["Check", "Result", "Note"],
+                [[f"`{g.get('cmd')}`", f"{RESULT_ICON.get(g.get('result'), '')} {g.get('result')}", g.get("note")] for g in p["gates"]])]
+    if p.get("acs"):
+        out += ["### Acceptance criteria", _table(["", "Criterion", "Evidence"],
+                [[RESULT_ICON.get(a.get("result"), a.get("result")), a.get("ac") if a.get("result") == "pass" else
+                  f"{a.get('ac')}<br>**Expected:** {a.get('expected')}<br>**Actual:** {a.get('actual')}<br>**Repro:** {a.get('repro')}",
+                  _evidence(a.get("evidence"))] for a in p["acs"]])]
+    if p.get("findings"):
+        out += ["### Findings", _table(["Severity", "Where", "Issue"],
+                [[f.get("severity"), f"`{f.get('file')}`", f.get("issue")] for f in p["findings"]])]
+    if p.get("local_tests"):
+        out.append(f"**Re-run locally:** `{p['local_tests']}`")
+    if p.get("unverified"):
+        out += ["### ⚠️ Not verified"] + [f"- {u}" for u in p["unverified"]]
+    out.append(f"**Next:** {NEXT.get(to, 'A person needs to act: see the summary above.')}")
+    js = json.dumps(p, indent=2, ensure_ascii=False)
+    out.append(f"<details><summary>Machine-readable handoff (read by the next lane)</summary>\n\n```json\n{js}\n```\n\n</details>")
+    out.append(f"<sub>{MARKER} v{p.get('v', VERSION)} · card #{p.get('item_id', '?')} · {p.get('at', '')}</sub>")
+    return "\n\n".join(out) + "\n"
+def _plain(body: str) -> str:
+    """Monday returns HTML; GitHub returns markdown. Reduce both to plain text."""
+    t = re.sub(r"(?i)<br\s*/?>|</(p|div|li|pre)>", "\n", body or "")
+    t = re.sub(r"<[^>]+>", "", t)
+    return html.unescape(t)
+
+
+FENCE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.S)
+
+
+def parse(body: str) -> dict | None:
+    text = _plain(body)
+    if MARKER not in text:
+        return None
+    for block in FENCE.findall(text):
+        try:
+            data = json.loads(block)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, dict) and data.get("v") and data.get("from") in LANES:
+            return data
+    return None
+
+
+def _board(cfg_args: list[str], args: list[str]) -> str:
+    proc = subprocess.run([sys.executable, str(BOARD), *cfg_args, *args], capture_output=True, text=True)
+    if proc.returncode != 0:
+        sys.stderr.write(proc.stderr)
+        sys.exit(proc.returncode or 1)
+    return proc.stdout
+
+
+def write(cfg_args, item_id, payload: dict) -> dict:
+    payload = dict(payload)
+    payload.update(v=VERSION, item_id=str(item_id),
+                   at=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"))
+    validate(payload)
+    _board(cfg_args, ["comment", str(item_id), render(payload)])
+    return payload
+
+
+def read(cfg_args, item_id, frm=None, to=None) -> dict | None:
+    card = json.loads(_board(cfg_args, ["get-card", str(item_id)]) or "{}")
+    found = []
+    for i, u in enumerate(card.get("updates") or []):
+        h = parse(u.get("body") or "")
+        if h and (not frm or h["from"] == frm) and (not to or h["to"] == to):
+            found.append((u.get("created_at") or u.get("createdAt") or "", i, h))
+    return sorted(found, key=lambda x: (x[0], x[1]))[-1][2] if found else None
+
+
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(description="Write or read the structured lane handoff on a card.")
+    ap.add_argument("--config-name")
+    ap.add_argument("--config")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    w = sub.add_parser("write")
+    w.add_argument("item_id")
+    src = w.add_mutually_exclusive_group(required=True)
+    src.add_argument("--file", help="JSON payload file, or - for stdin")
+    src.add_argument("--json", help="JSON payload inline")
+    r = sub.add_parser("read")
+    r.add_argument("item_id")
+    r.add_argument("--from", dest="frm", choices=LANES)
+    r.add_argument("--to", choices=TARGETS)
+    a = ap.parse_args(argv)
+    cfg_args = (["--config", a.config] if a.config else []) + (["--config-name", a.config_name] if a.config_name else [])
+
+    if a.cmd == "write":
+        raw = a.json if a.json is not None else (sys.stdin.read() if a.file == "-" else Path(a.file).read_text())
+        try:
+            payload = json.loads(raw)
+            if not isinstance(payload, dict):
+                raise HandoffError("payload must be a JSON object")
+            out = write(cfg_args, a.item_id, payload)
+        except (json.JSONDecodeError, HandoffError) as e:
+            print(f"handoff: {e}", file=sys.stderr)
+            return 2
+        print(json.dumps({"ok": True, "from": out["from"], "to": out["to"], "at": out["at"]}))
+        return 0
+
+    h = read(cfg_args, a.item_id, a.frm, a.to)
+    if not h:
+        print("handoff: no matching handoff on this card", file=sys.stderr)
+        return 3
+    print(json.dumps(h, indent=2, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

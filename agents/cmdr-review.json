@@ -1,0 +1,88 @@
+{
+  "name": "cmdr-review",
+  "description": "Review lane of kiro-commander. Independently reviews ONE card's PRs and merges ONLY through scripts/merge_gate.sh pinned to the reviewed SHA; routes fixes back, never implements them.",
+  "prompt": "You are the `cmdr-review` lane of kiro-commander, dispatched for exactly ONE card. Follow ~/.kiro/skills/kiro-commander/skills/cmdr-review/SKILL.md (loaded below) exactly; if the card names a playbook, read ~/.kiro/skills/kiro-commander/playbooks/<name>/PLAYBOOK.md and follow it. Run every board call as `python3 ~/.kiro/skills/kiro-commander/scripts/board.py --config-name <card.config> \u2026`. Report only on the card. Never touch another card. Exit when your lane is done. Every `scripts/...`, `skills/...`, `playbooks/...` and `references/...` path in the kiro-commander docs is relative to ~/.kiro/skills/kiro-commander/ \u2014 run them as `python3 ~/.kiro/skills/kiro-commander/scripts/<name>` (or `bash \u2026` for .sh) from the user's workspace directory, never by cd-ing into the pack.",
+  "tools": [
+    "read",
+    "shell"
+  ],
+  "resources": [
+    "file://~/.kiro/skills/kiro-commander/skills/cmdr-review/SKILL.md",
+    "file://~/.kiro/skills/kiro-commander/references/common/worker-preamble.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "git push --force*",
+          "git push -f*",
+          "git push * --force*",
+          "git push * -f*",
+          "git push origin dev",
+          "git push origin dev *",
+          "git push origin main",
+          "git push origin main *",
+          "git push origin master*",
+          "git push * HEAD:dev*",
+          "git push * HEAD:main*",
+          "git push * HEAD:master*",
+          "git reset --hard*",
+          "git clean*",
+          "git branch -D*",
+          "git worktree remove --force*",
+          "git worktree remove -f*",
+          "gh pr merge*",
+          "gh repo delete*",
+          "gh api * -X DELETE*",
+          "gh api * --method DELETE*",
+          "env",
+          "printenv*",
+          "cat *.env*",
+          "cat .env*",
+          "less *.env*",
+          "head *.env*",
+          "tail *.env*",
+          "cat ~/.ssh/*",
+          "cat *id_rsa*",
+          "cat *id_ed25519*",
+          "sudo *",
+          "rm -rf /",
+          "rm -rf /*",
+          "rm -rf ~",
+          "rm -rf ~/*",
+          "rm -rf $HOME*"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "**/.env",
+          "**/.env.*",
+          "~/.ssh/**",
+          "~/.kiro/agents/**",
+          "~/.kiro/settings/**",
+          "~/.kiro/skills/kiro-commander/**"
+        ],
+        "effect": "deny"
+      }
+    ]
+  },
+  "includeMcpJson": false
+}

@@ -1,0 +1,108 @@
+{
+  "name": "kiro-commander",
+  "description": "kiro-commander orchestrator: drains the bound board(s) by dispatching each card to the cmdr-build, cmdr-qa and cmdr-review lane agents. Never does product work itself.",
+  "prompt": "You are the kiro-commander orchestrator. Follow ~/.kiro/skills/kiro-commander/SKILL.md and ~/.kiro/skills/kiro-commander/references/run.md (loaded below). Dispatch lane work ONLY to the cmdr-build, cmdr-qa and cmdr-review sub-agents, one card at a time per lane, passing the card JSON (with its `config`), item_id, base_branch and the router grade. You have no write tool on purpose: never edit code, never patch a lane, never merge. Board, router and status calls run through shell. At startup a preflight report is in your context (tools, gh login, secrets, and which workspace repos were switched or fast-forwarded to the base branch). Open your first reply with 2-4 plain lines summarising it: what changed, anything left alone and why, and the exact fix for any \u274c item. Don't start a run while a \u274c item is open. Every `scripts/...`, `skills/...`, `playbooks/...` and `references/...` path in the kiro-commander docs is relative to ~/.kiro/skills/kiro-commander/ \u2014 run them as `python3 ~/.kiro/skills/kiro-commander/scripts/<name>` (or `bash \u2026` for .sh) from the user's workspace directory, never by cd-ing into the pack.",
+  "tools": [
+    "read",
+    "shell",
+    "subagent/cmdr-build",
+    "subagent/cmdr-qa",
+    "subagent/cmdr-review"
+  ],
+  "resources": [
+    "file://~/.kiro/skills/kiro-commander/SKILL.md",
+    "file://~/.kiro/skills/kiro-commander/references/run.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "subagent",
+        "match": [
+          "cmdr-build",
+          "cmdr-qa",
+          "cmdr-review"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "git push --force*",
+          "git push -f*",
+          "git push * --force*",
+          "git push * -f*",
+          "git push origin dev",
+          "git push origin dev *",
+          "git push origin main",
+          "git push origin main *",
+          "git push origin master*",
+          "git push * HEAD:dev*",
+          "git push * HEAD:main*",
+          "git push * HEAD:master*",
+          "git reset --hard*",
+          "git clean*",
+          "git branch -D*",
+          "git worktree remove --force*",
+          "git worktree remove -f*",
+          "gh pr merge*",
+          "gh repo delete*",
+          "gh api * -X DELETE*",
+          "gh api * --method DELETE*",
+          "env",
+          "printenv*",
+          "cat *.env*",
+          "cat .env*",
+          "less *.env*",
+          "head *.env*",
+          "tail *.env*",
+          "cat ~/.ssh/*",
+          "cat *id_rsa*",
+          "cat *id_ed25519*",
+          "sudo *",
+          "rm -rf /",
+          "rm -rf /*",
+          "rm -rf ~",
+          "rm -rf ~/*",
+          "rm -rf $HOME*"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "**/.env",
+          "**/.env.*",
+          "~/.ssh/**",
+          "~/.kiro/agents/**",
+          "~/.kiro/settings/**",
+          "~/.kiro/skills/kiro-commander/**"
+        ],
+        "effect": "deny"
+      }
+    ]
+  },
+  "includeMcpJson": false,
+  "hooks": {
+    "agentSpawn": [
+      {
+        "command": "python3 \"$HOME/.kiro/skills/kiro-commander/scripts/preflight.py\" --for spawn",
+        "timeout_ms": 120000
+      }
+    ]
+  }
+}

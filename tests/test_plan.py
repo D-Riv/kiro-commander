@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Offline test of scripts/plan.py: required sections, 'Where it goes', revisions, and that the
+posted plan never approves itself.
+    python3 tests/test_plan.py
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+PACK = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PACK / "scripts"))
+import approval  # noqa: E402
+import plan  # noqa: E402
+
+GOOD = """## 📋 Summary
+Full stack. 3 draft PRs.
+## 📍 Where it goes
+- Collection type `api::page.page`, dynamic zone `sections`
+- Single type `api::home.home`, dynamic zone `sections`
+## Strapi schema
+| field | type |
+## GraphQL contract
+type X {}
+## Frontend
+adapter
+## Versions
+0.3.151
+## Risks
+none
+"""
+FAKE_GH = r'''#!/usr/bin/env python3
+import json, os, sys
+store = os.path.join(os.environ["KC_T"], "c.json")
+c = json.load(open(store)) if os.path.exists(store) else []
+a = sys.argv[1:]
+if a[:2] == ["issue", "comment"]:
+    c.append({"body": a[a.index("--body") + 1], "createdAt": f"2026-01-01T00:00:{len(c):02d}Z"}); json.dump(c, open(store, "w")); sys.exit(0)
+if a[:2] == ["issue", "view"]:
+    print(json.dumps({"number": 1, "title": "t", "body": "", "labels": [], "url": "u", "comments": c})); sys.exit(0)
+sys.exit("unhandled")
+'''
+
+
+class Validate(unittest.TestCase):
+    def test_good_plan(self):
+        plan.validate(GOOD, 1)
+
+    def test_rejections(self):
+        cases = [
+            ("missing section", GOOD.replace("## Risks\nnone\n", ""), 1, "Risks"),
+            ("no uid in where it goes", GOOD.replace("`api::page.page`", "the page type").replace("`api::home.home`", "home"), 1, "uid"),
+            ("no dynamic zone", GOOD.replace(", dynamic zone `sections`", ""), 1, "dynamic zone"),
+            ("revision 2 needs What changed", GOOD, 2, "What changed"),
+        ]
+        for name, body, rev, why in cases:
+            with self.subTest(name):
+                with self.assertRaisesRegex(plan.PlanError, why):
+                    plan.validate(body, rev)
+
+    def test_revision_two_accepts_what_changed(self):
+        plan.validate(GOOD + "## What changed\n- title now required\n", 2)
+
+    def test_uid_must_be_in_where_it_goes_not_elsewhere(self):
+        body = GOOD.replace("`api::page.page`", "x").replace("`api::home.home`", "y").replace("## Risks\nnone", "## Risks\napi::page.page")
+        with self.assertRaises(plan.PlanError):
+            plan.validate(body, 1)
+
+
+class Post(unittest.TestCase):
+    def setUp(self):
+        self.t = tempfile.mkdtemp()
+        b = Path(self.t, "bin"); b.mkdir()
+        (b / "gh").write_text(FAKE_GH); (b / "gh").chmod(0o755)
+        cfg = Path(self.t, "cfg.json"); cfg.write_text(json.dumps({"provider": "github", "repo": "a/b", "labels": {}}))
+        self.env = dict(os.environ, PATH=f"{b}:{os.environ['PATH']}", KC_T=self.t)
+        self.cfg = str(cfg)
+
+    def post(self, body):
+        return subprocess.run([sys.executable, str(PACK / "scripts/plan.py"), "--config", self.cfg, "post", "1", "--file", "-"],
+                              input=body, capture_output=True, text=True, env=self.env)
+
+    def comments(self):
+        p = Path(self.t, "c.json")
+        return json.loads(p.read_text()) if p.exists() else []
+
+    def test_posts_wrapped_plan_that_is_pending_not_approved(self):
+        r = self.post(GOOD)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        body = self.comments()[0]["body"]
+        self.assertIn("kc-plan rev=1", body)
+        self.assertIn("APPROVAL NEEDED", body)
+        self.assertIn("not approved:", body)
+        self.assertEqual(approval.decide(self.comments())["state"], "pending")  # instructions must not count as a verdict
+
+    def test_invalid_plan_posts_nothing(self):
+        r = self.post(GOOD.replace("`api::page.page`", "").replace("`api::home.home`", ""))
+        self.assertEqual(r.returncode, 2)
+        self.assertEqual(self.comments(), [])
+
+    def test_revision_flow_and_cap(self):
+        self.post(GOOD)
+        c = self.comments(); c.append({"body": "not approved: make title required", "createdAt": "2026-01-01T00:01:00Z"})
+        Path(self.t, "c.json").write_text(json.dumps(c))
+        self.assertEqual(self.post(GOOD).returncode, 2)  # revision 2 without What changed
+        self.assertEqual(self.post(GOOD + "## What changed\n- title required\n").returncode, 0)
+        self.assertIn("revision 2", self.comments()[-1]["body"])
+        for i in range(2):
+            c = self.comments(); c.append({"body": "not approved: again", "createdAt": f"2026-01-01T00:0{i + 2}:00Z"})
+            Path(self.t, "c.json").write_text(json.dumps(c))
+            self.post(GOOD + "## What changed\n- x\n")
+        c = self.comments(); c.append({"body": "not approved: again", "createdAt": "2026-01-01T00:09:00Z"})
+        Path(self.t, "c.json").write_text(json.dumps(c))
+        r = self.post(GOOD + "## What changed\n- x\n")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("Blocked", r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main(argv=[sys.argv[0]], verbosity=1)

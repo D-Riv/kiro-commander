@@ -1,0 +1,89 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "kiro-commander config",
+  "description": "Written by `kiro-commander onboard`, read by board.py and merge_gate.sh. Named configs live in the registry at ~/.kiro/kiro-commander/configs/<name>.json (NOT inside the pack). Never carries a token — Monday reads MONDAY_API_TOKEN from the env, GitHub uses `gh auth`.",
+  "type": "object",
+  "required": ["provider"],
+  "properties": {
+    "_name": { "type": "string", "description": "The config's registry name (set by onboard)." },
+    "provider": { "enum": ["github", "monday"], "description": "Which board backend this config drives." },
+
+    "repo": { "type": "string", "description": "github only — owner/name the issues live in." },
+    "spec_marker": { "type": "string", "description": "github: optional marker in the issue body; the spec is the text after it. monday (spec_source:updates): the update prefix (default 'spec:')." },
+
+    "board_id": { "type": ["integer", "string"], "description": "monday only — numeric board id." },
+    "columns": {
+      "type": "object",
+      "description": "monday only — column ids (auto-detected by onboard).",
+      "required": ["status", "spec"],
+      "properties": {
+        "status": { "type": "string", "description": "Column id of the pipeline Status column." },
+        "spec": { "type": "string", "description": "Column id of the structured Task/Component Spec column." }
+      }
+    },
+    "spec_source": { "enum": ["column", "updates"], "default": "column", "description": "monday only — read the spec from the Task Spec column (default) or the newest update starting with spec_marker." },
+    "include_subitems": { "type": "boolean", "default": false, "description": "monday only — also drain spec'd subtasks." },
+    "subitems": {
+      "type": "object",
+      "description": "monday only — the subitem board's own id + its status/spec column ids.",
+      "properties": {
+        "board_id": { "type": ["integer", "string"] },
+        "columns": {
+          "type": "object",
+          "properties": {
+            "status": { "type": "string" },
+            "spec": { "type": "string" }
+          }
+        }
+      }
+    },
+
+    "labels": {
+      "type": "object",
+      "description": "Pipeline status labels. GitHub: namespaced status:* labels onboard creates. Monday: the Status-column label text (board-managed).",
+      "properties": {
+        "queue": { "type": "string", "description": "the Backlog / queue state" },
+        "in_progress": { "type": "string" },
+        "in_review": { "type": "string" },
+        "done": { "type": "string", "description": "the Dev Testing / done state" },
+        "blocked": { "type": "string" }
+      }
+    },
+
+    "require_spec": { "type": "boolean", "default": true, "description": "Only cards carrying a non-empty spec are buildable; others in the queue are skipped." },
+    "approval_reply": { "type": "string", "default": "approved", "description": "The word on a card comment that unblocks the one human gate." },
+    "base_branch": { "type": "string", "default": "dev", "description": "Branch feature branches are cut from." },
+
+    "repos": {
+      "type": "object",
+      "description": "Local paths per repo role, used by playbooks.",
+      "additionalProperties": { "type": "string" }
+    },
+    "merge_policy": {
+      "type": "object",
+      "properties": {
+        "auto_max_lines": { "type": "integer", "default": 400 },
+        "human_keywords": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": ["money", "auth", "schema", "migration", "payment", "billing"]
+        }
+      }
+    },
+    "verify_commands": {
+      "type": "object",
+      "description": "owner/name -> shell command the merge gate runs before merging that repo's PR.",
+      "additionalProperties": { "type": "string" }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "provider": { "const": "monday" } } },
+      "then": { "required": ["board_id", "columns"] }
+    },
+    {
+      "if": { "properties": { "provider": { "const": "github" } } },
+      "then": { "required": ["repo"] }
+    }
+  ]
+}

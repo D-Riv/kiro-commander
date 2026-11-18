@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# install.sh — copy kiro-commander into the kiro-cli skills directory.
+#
+# Picks a target skills dir in this order:
+#   1. $1 (explicit target dir)
+#   2. $KIRO_SKILLS_DIR
+#   3. ~/.kiro/skills        (kiro-cli)
+#
+# The pack is a single self-contained folder, so install = copy. Nothing is built,
+# no pip deps are needed (scripts are Python stdlib). After installing, read
+# SKILL.md and run `kiro-commander onboard` — board configs live in the registry
+# under ~/.kiro/kiro-commander/, never inside the pack.
+set -euo pipefail
+
+SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+pick_target() {
+  if [[ -n "${1:-}" ]]; then echo "$1"; return; fi
+  if [[ -n "${KIRO_SKILLS_DIR:-}" ]]; then echo "$KIRO_SKILLS_DIR"; return; fi
+  echo "$HOME/.kiro/skills"
+}
+
+TARGET_ROOT="$(pick_target "${1:-}")"
+DEST="$TARGET_ROOT/kiro-commander"
+
+echo "kiro-commander installer"
+echo "  source: $SRC"
+echo "  target: $DEST"
+
+# Preflight: Python 3.9+ and gh are needed at RUN time (not install time); warn only.
+command -v python3 >/dev/null 2>&1 || echo "  ⚠ python3 not found — scripts/monday.py needs Python 3.9+"
+command -v gh >/dev/null 2>&1 || echo "  ⚠ gh (GitHub CLI) not found — the merge gate needs it"
+
+mkdir -p "$TARGET_ROOT"
+# Running from the installed copy: SRC is DEST. Moving it to .bak and copying would
+# destroy the pack, so skip the copy and only refresh agents + chmod.
+if [[ "$(cd "$DEST" 2>/dev/null && pwd -P)" == "$(cd "$SRC" && pwd -P)" ]]; then
+  echo "  source is already the install target — skipping copy, refreshing agents only"
+else
+  if [[ -e "$DEST" ]]; then
+    # Remove any prior backups so they don't accumulate across re-installs.
+    rm -rf "$DEST".bak.* 2>/dev/null || true
+    BACKUP="$DEST.bak.$(date +%s)"
+    echo "  ⚠ $DEST already exists — backing it up to $BACKUP"
+    mv "$DEST" "$BACKUP"
+  fi
+  # Copy everything except any local config that carries board ids.
+  cp -R "$SRC" "$DEST"
+fi
+# The pack ships only the starter STUB; real board configs live in the registry
+# (~/.kiro/kiro-commander/) written by onboard, so nothing account-specific travels.
+if [[ -f "$DEST/references/config.json" ]]; then
+  echo "  note: references/config.json is the starter stub — run onboard to configure boards."
+fi
+
+chmod +x "$DEST/scripts/"*.py "$DEST/scripts/"*.sh "$DEST/hooks/"*.py "$DEST/tests/"*.sh 2>/dev/null || true
+
+# Agents: the orchestrator + the three lane agents (least-privilege tools and permissions).
+# kiro-cli only discovers agents in ~/.kiro/agents (or a workspace .kiro/agents).
+AGENTS_DIR="${KIRO_AGENTS_DIR:-$HOME/.kiro/agents}"
+mkdir -p "$AGENTS_DIR"
+for f in "$DEST/agents/"*.json; do
+  name="$(basename "$f")"
+  if [[ -f "$AGENTS_DIR/$name" ]] && ! cmp -s "$f" "$AGENTS_DIR/$name"; then
+    cp "$AGENTS_DIR/$name" "$AGENTS_DIR/$name.bak.$(date +%s)"
+    echo "  ⚠ $AGENTS_DIR/$name differed — backed up before replacing"
+  fi
+  cp "$f" "$AGENTS_DIR/$name"
+done
+echo "  agents installed: $(cd "$DEST/agents" && ls *.json | sed 's/.json//' | tr '\n' ' ')"
+
+# Optional shell shortcut `kc` -> kiro-cli chat --v3 --agent kiro-commander. Never edits a shell rc
+# without a yes: KC_ADD_SHORTCUT=yes|no answers for scripts; with no answer and no terminal, it only hints.
+RC="${KC_RC:-$HOME/.$(basename "${SHELL:-zsh}")rc}"
+SHORTCUT_MARK="# kiro-commander shortcut (added by install.sh)"
+if [[ -f "$RC" ]] && grep -qF "$SHORTCUT_MARK" "$RC"; then
+  echo "  shortcut: 'kc' is already in $RC"
+else
+  answer="${KC_ADD_SHORTCUT:-}"
+  if [[ -z "$answer" && -t 0 ]]; then
+    read -r -p "  Add a 'kc' shortcut for kiro-commander to $RC? [y/N] " answer || answer=""
+  fi
+  case "$answer" in
+    y|Y|yes)
+      printf '\n%s\nkc() { kiro-cli chat --v3 --agent kiro-commander "$@"; }\n' "$SHORTCUT_MARK" >> "$RC"
+      echo "  shortcut: added 'kc' to $RC — open a new terminal, then just type: kc" ;;
+    *) echo "  shortcut: skipped (re-run with KC_ADD_SHORTCUT=yes to add 'kc' to $RC)" ;;
+  esac
+fi
+echo "✅ installed. Next:"
+echo "   1. read $DEST/SKILL.md"
+echo "   2. kiro-commander onboard   (bind this workspace's board(s) — new or reused)"
+echo "   3. Monday boards need MONDAY_API_TOKEN in the env; GitHub uses gh auth"
+echo "   4. start runs with: kc   (or: kiro-cli chat --v3 --agent kiro-commander), then: /kiro-commander run"

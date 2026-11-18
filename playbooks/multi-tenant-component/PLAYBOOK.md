@@ -1,0 +1,318 @@
+# Playbook: multi-tenant-component — Storybook → Strapi → BFF → Next.js
+
+A card tagged `playbook: multi-tenant-component` takes one **existing Storybook
+component** and wires it through the multi-tenant stack: Strapi schema → Go BFF →
+tenant Next.js frontend(s). The Build lane (`cmdr-build`) loads this file and follows
+it instead of a generic build. It has exactly ONE human gate.
+
+Out of scope: building the Storybook component itself. The component must already
+exist in `storybook-app`.
+
+This playbook adds the **unattended-run overlay** (gate, branches, PRs, hand-off,
+blocked conditions). The *how* lives in the workspace's own docs, listed next. Do not
+copy their content into a PR or restate it; follow it.
+
+## Where the rules come from
+
+Highest wins; if two conflict, follow the higher one and say so in the PR.
+
+1. **Non-negotiables** below (the owner's explicit preferences).
+2. **Repo steering** — each repo's `.kiro/steering/` (tracked, so it is in your worktree).
+3. **`component-integration` skill** — the cross-repo order and file maps.
+4. `steering-docs/` — the generic baseline. The per-repo docs lead.
+
+`<ws>` is `workspace_root` from the workspace bindings. The workspace-level `.kiro`
+is a **separate git repo and is not in your worktree** — read it from `<ws>/.kiro/…`
+and never commit there.
+
+| Read in full before writing, for the layer you are on | Path |
+|---|---|
+| Every layer | `<ws>/.kiro/skills/component-integration/SKILL.md` and `REFERENCE.md` (R1–R9) · `<ws>/.kiro/steering/coding-standards.md` |
+| Strapi | `strapi-mt-be-app/.kiro/steering/component-authoring-ux.md`, `strapi-best-practices.md` |
+| BFF | `bff-api-layer/.kiro/steering/coding-standards.md`, `testing.md`, `security-checklist.md` · `docs/component-setup/COMPONENT-INTEGRATION.md`, `UPDATING-A-COMPONENT.md` · `docs/contracts/DATA-GOVERNANCE.md` (renames and removals) |
+| Frontend | `<fe>/.kiro/steering/bff-integration.md`, `dry-and-reusability.md`, `nextjs-project-structure.md`, `testing.md`, `tech-stack.md`, `dependency-management.md` |
+| Storybook (read-only) | the component source and stories; `storybook-app/.kiro/steering/components.md` only when a prop's meaning is unclear |
+
+The older `storybook-to-strapi`, `strapi-to-bff` and `bff-to-frontend` skills are
+**not used**. They predate these rules: they hardcode component lists, have no
+`required` rule, no types regeneration, no search allowlist and no test requirement.
+
+## Card spec field
+
+```
+playbook: multi-tenant-component
+tenant: primax | aplus | primax,aplus     # optional when source is a Storybook URL (inferred)
+component: <PascalName>                   # e.g. FeatureCards
+source: <storybook story/docs url | component folder | name>
+```
+
+| tenant | Storybook folder (`storybook-app/src/components/molecules/…`) | Frontend repo | FE port | UI-library export |
+|---|---|---|---|---|
+| primax | `primax/<Name>/` | `primax-app-fe` | 3000 | `<Name>` |
+| aplus | `advisors-plus/<Name>/` | `advisorsplus-app-fe` | 3001 | `Advisors<Name>` |
+
+A story URL `tenants-advisors-plus-…` means `aplus`; `tenants-primax-…` means `primax`.
+All repos are siblings under `<ws>`: `storybook-app`, `strapi-mt-be-app`,
+`bff-api-layer`, and the frontend(s). Base branch: `dev`.
+
+## Non-negotiables
+
+Each one has caused a review Must Fix or a rework. The Review lane checks them.
+
+1. **Model editorial content, not props.** Never copy Storybook props one-to-one. Drop
+   styling, spacing, a11y glue and anything with one correct default. The variant
+   selector field is named **`type`**; props that together pick a layout become one
+   combined enum. Enum values start with a letter and are plain spaced English.
+   8+ flat fields → nest; reuse `shared.*` after `ls`-ing what exists. *(component-authoring-ux, R2)*
+2. **No `required: true`** on any field, nested component or relation unless the card
+   says that exact field must be required. This overrides the steering. A `default`
+   is fine. Don't make a field effectively required either (no silently dropping an
+   item over one blank field). Check:
+   `git diff origin/dev -- src/components src/api | grep '"required"'` → no added lines.
+3. **Register in both dynamic zones** (`page` and `home` `schema.json`, added
+   deliberately; home is a subset) and **regenerate types**: `npx strapi ts:generate-types`,
+   commit both `types/generated/components.d.ts` and `contentTypes.d.ts`.
+4. **Preview field**: flat `{ "preview_url": … }` unless a variant enum drives it, then
+   `fieldAssociation: true` + `fieldName: "type"`. Build story ids per R2.4.
+5. **Optional ⇒ nullable end to end.** Strapi optional → GraphQL `String` → Go getter
+   `*string` (nil when blank) → frontend `T | null`, coalesced where the UI library
+   calls string methods. Lists are `[T!]!`, initialised with `make`.
+6. **BFF owns transforms and defaults; the frontend only renames.** No restructuring
+   or business logic in the frontend. If it needs reshaping, change the BFF.
+7. **Wire every BFF point (R3.1, all 11)**, including populate in **both**
+   `page_service.go` and `home_service.go`, and the search allowlist. Scalars and
+   custom fields (url-picker, icon, CKEditor, enums) get **no** populate. Never
+   `populate[plugin_relation]=*`.
+8. **Data contract.** New component → create `docs/contracts/multi-tenant/components/<kebab>.md`.
+   Existing component → bring its contract current, even if stale. Add a change-log
+   entry saying whether it is breaking and the frontend impact. Before any breaking
+   change, check which tenants consume it (each FE's `SectionsFields` fragment).
+9. **Tests ship with the change.** BFF: in-package Go tests for the happy path, empty
+   input, missing nested component, malformed repeatable items, each enum/variant
+   branch, `nil` for blank optionals, media URLs; extend `search_pages_test.go`.
+   Frontend: a pure `to<Pascal>Props` adapter plus `__tests__/` test whenever there is
+   mapping logic. No live network in unit tests. Prove a new test can fail (mutation check).
+10. **Code standards.** ≤200 lines per file, no `any`, explicit `query<T>()`, barrel
+    exports for everything new, no duplicated logic. Go: wrap errors with `%w`,
+    `ctx` first, named struct fields.
+11. **Wire every frontend point (R4.1, all 9) for each consuming tenant.** The fragment
+    spread name, the `PageSection` field and the BFF `TenantSection` field must match
+    exactly (camelCase). Pin `tenara-ui-components` exactly (no `^`).
+12. **Never hand-edit `schema-combined.graphql`** (generated, gitignored). Don't use
+    `make new-component` (it pauses for input) and don't add mapping files.
+
+## Flow
+
+### 0. Discover (read-only)
+
+Run component-integration Phase 0 and R1 with one change: **read `origin/dev`, not the
+checked-out branch.** The main checkouts are often on unrelated feature branches, so
+a plain `ls` or `grep` lies. Use `git -C <repo> fetch origin dev`, then
+`git ls-tree`, `git grep <pattern> origin/dev -- <path>` and `git show origin/dev:<file>`.
+
+Decide, per layer, what changes and why: **full stack**, **reuse a shared Strapi
+component** (nest it, add only the new field), or **frontend-only** (Strapi and BFF
+already have it; another tenant starts consuming it). Only layers that change get a
+branch and PR. Record the UI-library versions: pinned in each frontend, latest
+published (`npm view tenara-ui-components version`), and the `storybook-app` source version.
+
+If the card is really a change to an existing component (not a new one), follow
+`UPDATING-A-COMPONENT.md` and the cross-tenant check in non-negotiable 8.
+
+### 1. The approval gate (the one human stop)
+Write nothing to any repo yet. Write the plan as markdown with these `##` sections, in this
+order, then post it with `plan.py` (it validates the sections, adds the revision number and the
+reply instructions, and comments it on the card). Keep it scannable: tables for fields, short
+bullets, no walls of prose.
+1. **Summary**: what changes in one short paragraph, the tenants, and the deliverable (one draft PR
+   per changed repo into `dev`, merge order Strapi → BFF → Frontend). Say which layers change and
+   which don't, and why (full stack, reuse a shared Strapi component, or frontend-only).
+2. **Where it goes**: REQUIRED. List every content type the component is added to, each with its
+   uid and dynamic-zone field, e.g. `Collection type api::page.page → dynamic zone sections` and
+   `Single type api::home.home → dynamic zone sections`; say which zones it is NOT added to and
+   why. Add where an editor finds it ("Content Manager → Page → Add a component → Comparison Box").
+3. **Strapi schema**: a table per component (field, type, default, notes), enum values ↔ story names,
+   shared components reused, preview shape. State "no required fields" unless the card says otherwise.
+4. **GraphQL contract**: the types, which fields are nullable, which defaults the BFF supplies.
+5. **Frontend**: the files/adapter that change per tenant.
+6. **Versions**: UI library pinned / published / source per tenant.
+7. **Risks** and anything unverified. From the second plan on, add **What changed** first: quote the
+   reviewer's reason and say what you changed in answer.
+```bash
+python3 scripts/plan.py --config-name <card.config> post <item_id> --file - <<'MD'
+## Summary …
+MD
+```
+`plan.py` exits 2 and posts nothing if a section is missing or "Where it goes" lacks a content-type
+uid and a dynamic zone: fix the plan and post again. Leave the card in **In Progress**, then exit
+with the status "awaiting approval" (the orchestrator waits for the reply, see `references/run.md`).
+The human answers on the card:
+- `approved` on its own line: resume. `git fetch` and re-run the discovery checks that time could
+  have changed before writing anything.
+- `not approved: <reason>` (or `changes: <reason>`): do NOT build. Re-read the reason, fix the plan,
+  and post it again with `plan.py` (revision 2, 3). Revision 4 is refused: set the card Blocked and
+  ask the user in chat.
+### 2. Branches
+
+One per **changed** repo, each in its own worktree, cut from `origin/dev` after a fetch:
+`feature-<kebab>-<item_id>-dr` (`fix-…` for a bugfix). Hyphens only, never `/`; the
+`-dr` suffix is the workspace rule and overrides `cmdr-build`'s generic naming.
+Run `git branch --show-current` before every edit session. Stage files by name, never
+`git add .`. Never run dev servers or watchers; run single-shot builds and tests.
+
+### 3. Build in dependency order: Strapi → BFF → Frontend
+
+Follow component-integration Phases 1–3 and the R-sections it names, honouring the
+non-negotiables. Gate each layer before starting the next:
+
+| Repo | Run | Expect |
+|---|---|---|
+| strapi-mt-be-app | `npx strapi ts:generate-types` · `git status --short types/` · the `"required"` diff in non-negotiable 2 | nothing uncommitted; no added `"required"` |
+| bff-api-layer | `make schema` · `gofmt -l internal/` · `go vet ./internal/...` · `go build ./...` · `go test ./internal/services/tenant-strapi/ ./internal/graphql/` | clean, including `TestCombinedSchemaMatchesResolvers` |
+| each frontend | `npm install` · `npx tsc --noEmit` · `npm run test` · `npm run build` | clean; `next build` logs BFF fetch errors when no BFF is running (expected) |
+
+`npm run lint` crashes in ESLint's config loader on both frontends, unrelated to the
+diff. Report "lint unavailable"; never claim it passed.
+
+**Self-correct** a failing gate up to **3 focused attempts** on the same error. If it
+is still red, stop and set the card **Blocked** with the exact error.
+
+#### Frontend dependency prep (do this first, before writing files)
+
+The frontends depend on FontAwesome **Pro** (`@fortawesome/pro-*`), which `.npmrc`
+authenticates with `${FONTAWESOME_NPM_TOKEN}`. An install that must download those
+tarballs fails with `E401` when the variable is empty. A fully populated checkout
+resolves from cache and hides this; a fresh worktree exposes it. The cause is token
+reachability, not worktrees, lockfiles or `.npmrc` resolution. kiro-commander never
+reads or stores the token; it only requires it to be present.
+
+1. **Preflight.** If `${FONTAWESOME_NPM_TOKEN}` is empty, STOP and set the card
+   Blocked. Do not attempt the install:
+   ```
+   FONTAWESOME_NPM_TOKEN is not set. The frontends depend on FontAwesome Pro packages.
+     • kiro-cli: add `export FONTAWESOME_NPM_TOKEN=<token>` to ~/.zprofile, open a new shell
+     • CI: export it from a CI secret into the build env
+   Regenerate the token at FontAwesome → Account → Settings → tokens if revoked.
+   ```
+2. **Install.** A fresh worktree has no `node_modules`. The fastest route is an APFS clone of
+   the main checkout's (`cp -Rc <ws>/<repo>/node_modules <worktree>/`, seconds, no extra disk
+   until files change), then `npm install` to sync it to the branch's lockfile. If it is
+   partial (ENOTEMPTY on `@fortawesome/pro-*`): `rm -rf node_modules && npm install`. Never
+   symlink `node_modules`; Turbopack rejects it as "outside the filesystem root". Strapi
+   worktrees need the same before QA's stack can start them.
+3. **UI library.** If the pinned version lacks the component or a prop you need and a
+   newer published one has it: `npm install tenara-ui-components@<x.y.z> --save-exact`,
+   then `npm install`; `git diff package-lock.json` should touch only that package.
+   Confirm with `grep` in `node_modules/tenara-ui-components/dist/components/…/*.d.ts`.
+   **No published version has it → set the card Blocked** ("needs a Storybook
+   release"). That is a library publish, not a code error.
+
+### 4. Self-review before pushing
+
+Run `/self-review` on **every** changed repo's branch before its first push (standing
+workspace rule). Fix findings, re-run the gates, then push.
+
+### 5. Live check and e2e spec (the QA lane consumes this)
+
+QA proves the component end to end through the real editor flow, on a **throwaway
+page** `kc-e2e-<kebab>` under the tenant's domain (`KC_TENANT_DOMAIN`). The page is
+removed afterwards, even when the run fails; a leftover from a crashed run is deleted
+first. The flow is the same whether or not a spec gets committed:
+
+1. **Isolated stack.** `scripts/stack.sh up` starts Strapi, the BFF and the tenant
+   frontend from the PR worktrees on their own ports (1338 / 8081 / 3101), with a copy of
+   the Strapi database and a throwaway Redis (cmdr-qa Phase 0). It serves the PR branches
+   by construction and leaves the user's servers and data alone. Load its `stack.env`
+   before the spec runs: it sets `KC_FRONTEND_URL`, `KC_STRAPI_URL` and `KC_BRANCH_*`, so the
+   template's served-branch check confirms the stack, not the user's servers. Stop it with
+   `stack.sh down` when QA finishes, pass or fail.
+2. Add the component, fill **every** field and nested component, **Publish** (a draft
+   Save never reaches the frontend).
+3. **Poll** the frontend; never assert once. Publish reaches the BFF after a ~6 s settle
+   delay, so allow up to 45 s (`KC_CACHE_TIMEOUT_MS`). Pass means the section is visible
+   and non-empty, shows the expected content, and the page has no console errors or 5xx.
+4. Then edit a text field, switch each `type` variant, and add then remove one
+   repeatable item, polling after each publish.
+
+**Screenshots (the PR evidence).** The template's tagged steps shoot the Strapi admin with the
+fields filled and after Publish (desktop only), then the frontend section at desktop (1440) and
+mobile (390), for the first add and for every variant switch. QA runs `scripts/qa-shots.sh` to
+commit them under `docs/qa-evidence/<card>/` on the frontend PR branch, pushes, and posts the
+table as a PR comment (raw links pinned to the commit sha). Those PNGs ride along when the PR
+merges; if that is unwanted, drop the evidence commit before merging.
+Limits to report honestly: this checks representative edits, not every field. A
+component that embeds a form can't prove "edit takes effect" until
+`tickets/form-edit-stale-page-cache.md` is fixed; mark that part "not verified".
+
+Strapi credentials come from `<ws>/.kiro/.env.test` (`STRAPI_LOCAL_EMAIL`,
+`STRAPI_LOCAL_PASSWORD`); never print them. They work on the stack because its database
+is a copy of the user's. QA starts and stops only its own stack, never the user's servers.
+
+**Committing the spec** is only safe where the frontend has a Playwright runner:
+`@playwright/test` in devDependencies, a `playwright.config.*` (it matches only
+`e2e/*.e2e.ts`) and a `test:e2e` script. Both tenant frontends get one from
+advisorsplus-app-fe#24 and primax-app-fe#138; until a repo's PR is merged to `dev`, treat
+that repo as having none. Check, don't assume. Without a runner, a `*.spec.ts` is
+collected by `npm run test` (Vitest's default glob), and any `.ts` importing the missing
+`@playwright/test` fails `tsc --noEmit` and `next build` (tsconfig includes `**/*.ts`).
+
+- **Runner present:** copy `e2e/kc-helpers.ts` to `e2e/kc/kc-helpers.ts` in the tenant frontend repo
+  (only if absent; if it is there, reuse it, and when a selector breaks fix it THERE, once, for every
+  spec) and copy `e2e-spec.template.ts` to `e2e/components/<kebab>.e2e.ts`. Fill only the template's
+  three "fill in per component" blocks (identity, fill every field, what must be on the page). Login,
+  domain selection, the throwaway page, publish, polling, screenshots and cleanup are in the helpers
+  and proven against the real Strapi admin: don't rewrite them. Iterate on one test with
+  `npx playwright test -g "<test name>"` and leave the stack up while you do; run the whole file once
+  at the end. The `.e2e.ts`
+  suffix keeps Vitest from collecting it. It is a **local** regression suite (it needs
+  Strapi, the BFF and the frontend running), so keep `test:e2e` out of the default CI run.
+- **Runner absent:** do **not** add the spec or the runner to this PR. Run the same flow
+  live, keep the screenshots, and include the proposed spec in the QA report. Write
+  "committed spec: skipped, no e2e runner" on the card.
+
+### 6. Draft PRs and hand-off
+
+One **draft** PR per changed repo into `dev`. Title `<type>(<scope>): <summary>`
+(`feat`, `fix`, `refactor`), under 70 characters. Body follows the `to-pr` skill
+(Summary, What Changed, How to Test, Affected Files, Related PRs, Checklist).
+Reference the card (`Refs <card url>`; use `Closes #<n>` only when the card is an
+issue in that same repo). Cross-link the sibling PRs and state the merge order:
+**Strapi → BFF → Frontend**. Say what was verified and what was not. Don't tick
+"Functionality behaves as described" without a live round trip. Then write the build → qa
+handoff (`scripts/handoff.py`, cmdr-build step 8): one `repos` entry per changed repo with its
+worktree, branch and PR, the gate results from §3, and `tenant`. QA builds its stack from it.
+Then `board.py set-status <item_id> "In Review"`.
+
+## Review checklist (cmdr-review applies this to every card on this playbook)
+
+- [ ] Phase 0 outcome stated; only changed layers have PRs; the UI library covers every prop
+- [ ] Strapi: editorial model, `type` selector, preview, both zones, both generated type files, **no added `required`**
+- [ ] BFF: all 11 wiring points, populate in page **and** home, nullability matches Strapi, search allowlist, `make schema`
+- [ ] BFF: contract created or brought current, with a change-log entry and cross-tenant impact
+- [ ] BFF tests cover happy, empty, malformed, every variant, nil optionals; mutation check done
+- [ ] Frontend (each tenant): all 9 wiring points, thin adapter plus test where there is logic, exact version pin, `package-lock.json` diff limited to the UI library
+- [ ] No file over 200 lines, no `any`, barrels updated, no logic added in the frontend
+- [ ] Gates run in every repo; lint reported honestly; `/self-review` done; PRs draft, cross-linked, merge order stated
+
+## Gotchas that still bite
+
+- Adding a service to `PageService`/`HomeService` (enrichment) changes the
+  `NewPageService`/`NewHomeService`/`NewTenantResolver` signatures **and** their call
+  sites in `cmd/server/main.go`. Enrichment must be injected into both services.
+- Home is not a copy of page: the dynamic-zone lists differ. Add to each deliberately.
+- Parallel PRs conflict on the same one-line lists (barrels, constants, fragment,
+  renderer, `types.ts`, `section.go`, `page_transform.go`, populate maps). Keep both
+  lines. Test with `git merge-tree --write-tree HEAD origin/dev`.
+- A nullability change reaches every frontend that queries the type. Grep both.
+- "Unknown component: sections.x" in a frontend dev fallback means the *running* app
+  has no `case` for it. Check each repo's branch and which process serves it before
+  debugging the CMS or BFF.
+- Before pushing a follow-up, check `gh pr view <n> --json state`. A push to a merged
+  PR's branch never reaches `dev`; branch fresh from `origin/dev`.
+- FontAwesome: Primax's `ComponentRenderer` registers the full Pro packs
+  (`library.add(fal, far, fas, fad)`), so no per-icon registration is needed. Follow
+  what the tenant's renderer already does; don't narrow it.
+- Strapi registration is verified in QA against the running local stack, not by
+  booting Strapi inside the build.
+- The full list of hard-won lessons is in component-integration under "Lessons that
+  already cost us time". Read it.
