@@ -115,12 +115,21 @@ a terminal. Drive it like this, and keep every question in ONE short numbered me
       and let them pick an id.
    4. OK to move these repos to the base branch and fast-forward them? List exactly what
       preflight would do. Repos with uncommitted work are never touched.
+   **End that message with a warning block, as its LAST lines,** whenever preflight reported
+   anything missing (`preflight.warnings`, an unset secret, a missing tool). Warnings above a
+   list of questions get skipped, so repeat them at the bottom, like this:
+   > ⚠️ **Before you run anything:** `FONTAWESOME_NPM_TOKEN` is not set. Without it the agents
+   > can't install packages in advisorsplus-app-fe, primax-app-fe or storybook-app, so a run will
+   > stop at once. Fix: `export FONTAWESOME_NPM_TOKEN=…` in your terminal, then restart `kc`.
+   > Onboarding can continue meanwhile; `kc doctor` rechecks.
+   Name each missing item, what it stops (which repos or lanes), and the one-line fix.
 4. **Dry run.** `python3 scripts/onboard.py --root <root> --provider github --repo <owner/name>`
    (or `--provider monday --board <id>`). Show the plan and the detected verify commands.
 5. **On "yes":** the same command plus `--write` (add `--no-sync` if they declined step 3.4;
    `--make-default` only when adding a second board they want as default). Then relay: labels
    created, config path, verify commands written, and the next step (file a card with the
-   `status:backlog` label and a spec body, then `run`).
+   `status:backlog` label and a spec body, then `run`). **Close with the same ⚠️ warning block
+   again** if anything is still missing, since a run will fail without it.
 
 To re-detect verify commands later: `onboard.py --root <root> --detect-verify` (preview),
 then with `--write`.
