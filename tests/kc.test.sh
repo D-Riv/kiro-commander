@@ -14,6 +14,13 @@ PATH="$T/bin:$PATH" bash "$PACK/scripts/kc.sh"
 [ "$(cat "$T/called")" = "kiro-cli chat --v3 --agent kiro-commander" ] || fail "kc must start the agent on v3"
 PATH="$T/bin:$PATH" bash "$PACK/scripts/kc.sh" "run status please"
 [ "$(cat "$T/called")" = "kiro-cli chat --v3 --agent kiro-commander run status please" ] || fail "kc must pass a prompt through"
+for args in "onboard" "add http://localhost:6006/?path=/story/x--default --tenant aplus" "run --low" "status" "stop"; do
+  # shellcheck disable=SC2086
+  PATH="$T/bin:$PATH" bash "$PACK/scripts/kc.sh" $args
+  [ "$(cat "$T/called")" = "kiro-cli chat --v3 --agent kiro-commander /kiro-commander $args" ] || fail "kc $args must start the agent on /kiro-commander $args"
+done
+PATH="$T/bin:$PATH" bash "$PACK/scripts/kc.sh" "run the status check"
+[ "$(cat "$T/called")" = "kiro-cli chat --v3 --agent kiro-commander run the status check" ] || fail "a sentence starting with a verb word must stay a plain prompt"
 rm "$T/called"
 KC_PACK="$T/nowhere" bash "$PACK/scripts/kc.sh" update >/dev/null 2>&1 && fail "kc update must not run without a git checkout"
 [ ! -e "$T/called" ] || fail "kc update must not start the agent"

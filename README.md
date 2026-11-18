@@ -199,6 +199,8 @@ Run `kc doctor` first whenever something misbehaves, and after every `kc update`
 
 Typed to the agent in a kiro-cli chat (`kc`), not into your shell. **`/kc` is shorthand for `/kiro-commander`:**
 `/kc onboard`, `/kc add <url>`, `/kc run`, `/kc status` and `/kc stop` do exactly what the long form does.
+From your terminal, the same verbs start the agent already running them: `kc onboard`, `kc add <url>`,
+`kc run [--low|--high]`, `kc status`, `kc stop`. The chat stays open afterwards.
 (`./install.sh` puts a tiny `kc` skill beside the pack to make that work; start a new chat after installing.)
 
 | Command | What it does |
