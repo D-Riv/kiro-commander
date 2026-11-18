@@ -102,6 +102,15 @@ def check_workspace(root: Path) -> list[Row]:
     rows: list[Row] = []
     b = reg.load_bindings(root) or {}
     rows.append((OK, "workspace", f"{root}: {len(b.get('configs', []))} board(s) bound, default {b.get('default', '?')}", ""))
+    arch = b.get("architecture")
+    if not arch:
+        rows.append((WARN, "architecture", "not recorded, so cards go on the default board",
+                     "run `kc onboard` and answer the workspace-type question (or `onboard.py --architecture ...`)"))
+    elif arch == "multi-tenant":
+        mapping = ", ".join(f"{c} -> {t['board']}" for c, t in (b.get("tenants") or {}).items())
+        rows.append((OK, "architecture", f"multi-tenant ({mapping})", ""))
+    else:
+        rows.append((OK, "architecture", arch, ""))
     repos = [p for _, p in verify_detect.workspace_repos(root) if (p / ".git").is_dir()]
     trows, _ = preflight.tools(repos)
     for t in trows:

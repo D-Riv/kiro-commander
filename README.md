@@ -121,9 +121,9 @@ for anything marked ❌. Fix those and restart. (Before you onboard, it only rep
 /kiro-commander onboard
 ```
 
-It asks one numbered message: the workspace root, GitHub Issues or Monday, which repo(s) are
-boards, and whether it may move your repos to the base branch (it lists exactly what it would
-switch or pull). After a dry run and your **yes** it:
+It asks one numbered message: the workspace root, GitHub Issues or Monday, **what kind of workspace this is**
+(multi-tenant, a single app, or several repos sharing one board), which repos are boards, the base branch, and
+whether it may move your repos to the base branch (it lists exactly what it would switch or pull). After a dry run and your **yes** it:
 
 - fast-forwards the repos to the base branch (`dev`, or `main` where there is no `dev`);
 - creates the seven `status:*` labels in each board repo (backlog, in-progress, qa, in-review, human-review, done, blocked);
@@ -133,9 +133,13 @@ switch or pull). After a dry run and your **yes** it:
 A repo with uncommitted changes, a merge in progress, or local commits not on origin is
 **never touched**, only reported.
 
-For a multi-repo workspace you can bind every repo as its own board and pick a default. A card can
-then be filed in any of them (`run` drains all bound boards), and **the card's repo does not decide
-which repos get PRs**: the card's `tenant` and `component` do. File each card in only one board.
+**Multi-tenant workspaces** (a shared CMS and BFF with one frontend per tenant): the boards are the tenant
+frontends, and each gets a tenant code you choose (`aplus`, `primax`...). A Primax card goes on `primax-app-fe`'s
+issues and an Advisors Plus card on `advisorsplus-app-fe`'s, and `/kc add` files it on the right one for you. **A card's
+board never decides which repos get PRs**: its `tenant:` does, so a Primax card still opens Strapi and BFF PRs when it
+needs them. You pick which tenant's board is the default (used when a card names none, or names both tenants). The
+shared repos only get a board if you want to file cards that are purely about them. `run` drains every bound board.
+File each card on one board only.
 
 Check it worked: `/kiro-commander status` shows an empty board and no errors.
 

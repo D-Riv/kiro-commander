@@ -15,6 +15,9 @@ from __future__ import annotations
 import argparse, json, re, subprocess, sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import config_paths as reg  # noqa: E402
+
 BOARD = Path(__file__).resolve().parent / "board.py"
 TENANTS = {"aplus": ("advisors-plus", "Advisors Plus"), "primax": ("primax", "Primax")}
 BASE_AC = (
@@ -134,7 +137,15 @@ def main(argv: list[str]) -> int:
         print(card["title"] + "\n\n" + card["body"])
         if a.create:
             scan = ["--config", a.config] if a.config else []  # list-all spans every board unless pinned to one file
-            cfg = scan or (["--config-name", a.config_name] if a.config_name else [])
+            name = a.config_name
+            if not scan and not name:
+                # A tenant's cards live on that tenant's own board; several tenants (or none known) use the workspace default.
+                import tenants
+                root = reg.find_workspace_root() or Path.cwd()
+                name = tenants.board_for(root, r["tenant"].split(","))
+                if name:
+                    print(f"\nfiling on board '{name}' ({'tenant ' + r['tenant'] if len(r['tenant'].split(',')) == 1 else 'the default board: more than one tenant'})")
+            cfg = scan or (["--config-name", name] if name else [])
             print("\nfiled:", json.dumps(create(card, r["component"], cfg, a.force, scan)))
     except IntakeError as e:
         print(f"intake: {e}", file=sys.stderr)

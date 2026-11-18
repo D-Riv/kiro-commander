@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
@@ -223,6 +224,72 @@ def _write_named_config(cfg: dict, name: str) -> str:
     return name
 
 
+ARCH_KEYS = ("architecture", "tenants")
+ARCHITECTURES = ("multi-tenant", "single", "shared-board")
+
+
+def repo_kind(path: Path) -> str:
+    """A hint for the onboarding questions: what a repo in the workspace looks like (never used to decide anything)."""
+    try:
+        pkg = json.loads((path / "package.json").read_text()) if (path / "package.json").exists() else {}
+    except json.JSONDecodeError:
+        pkg = {}
+    deps = {**(pkg.get("dependencies") or {}), **(pkg.get("devDependencies") or {})}
+    if "@strapi/strapi" in deps:
+        return "strapi (CMS)"
+    if (path / "go.mod").exists():
+        return "go service"
+    if (path / ".storybook").is_dir():
+        return "storybook (component library)"
+    if "next" in deps:
+        return "nextjs frontend"
+    return "node app" if pkg else "other"
+
+
+def set_architecture(root: Path, arch: str, tenant_args: list[str], default: str | None, write: bool) -> None:
+    """Record how this workspace is laid out, so cards land on the right board and the playbook knows which repo is
+    which tenant's frontend. Boards must already be bound (onboard each board repo first)."""
+    b = reg.load_bindings(root)
+    if not b or not b.get("configs"):
+        _die("no boards are bound to this workspace yet: onboard the board repos first (--provider github --repo ...)", 2)
+    by_repo = {}
+    for name in b["configs"]:
+        try:
+            by_repo[reg.load_named_config(name).get("repo", "")] = name
+        except FileNotFoundError:
+            continue
+    out: dict = {"architecture": arch}
+    if arch == "multi-tenant":
+        if not tenant_args:
+            _die("multi-tenant needs at least one --tenant CODE=owner/repo (the tenant's frontend repo)", 2)
+        tenants = {}
+        for t in tenant_args:
+            code, _, repo = t.partition("=")
+            if not code or not repo or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", code):
+                _die(f"--tenant must look like aplus=owner/repo, got {t!r}", 2)
+            repo = repo if "/" in repo else next((r for r in by_repo if r.endswith("/" + repo)), repo)
+            if repo not in by_repo:
+                _die(f"tenant '{code}': {repo} is not a bound board. Bound: {', '.join(sorted(r for r in by_repo if r))}. Onboard it first.", 2)
+            tenants[code] = {"repo": repo, "board": by_repo[repo]}
+        out["tenants"] = tenants
+        default = default or next(iter(tenants.values()))["board"]
+    elif tenant_args:
+        _die(f"--tenant only applies to --architecture multi-tenant, not {arch}", 2)
+    elif not default:
+        _die(f"{arch} needs --default <board>: the board (repo) cards are filed on", 2)
+    if default not in b["configs"]:
+        _die(f"--default '{default}' is not a bound board ({', '.join(b['configs'])})", 2)
+    print(f"architecture: {arch}")
+    for code, t in (out.get("tenants") or {}).items():
+        print(f"  tenant {code}: frontend {t['repo']}, cards are filed on board '{t['board']}'")
+    print(f"  default board: {default}")
+    if not write:
+        print("(dry run: rerun with --write to save)")
+        return
+    reg.bindings_path(root).write_text(json.dumps({**b, **out, "default": default}, indent=2) + "\n")
+    print("✅ saved to the workspace bindings")
+
+
 def _bind_to_workspace(root: Path, names: list[str], default: str | None) -> None:
     """Record which named configs this workspace uses (explicit root, no guessing)."""
     bp = reg.bindings_path(root)
@@ -235,6 +302,7 @@ def _bind_to_workspace(root: Path, names: list[str], default: str | None) -> Non
             existing = {}
     bound = list(dict.fromkeys([*existing.get("configs", []), *names]))
     bindings = {
+        **{k: v for k, v in existing.items() if k in ARCH_KEYS},  # `architecture` and `tenants` survive a re-bind
         "workspace_root": str(root.resolve()),
         "configs": bound,
         "default": default or existing.get("default") or (bound[0] if bound else None),
@@ -502,6 +570,12 @@ def main(argv):
                    help="the branch PRs target (default dev). A repo without it falls back to its default branch, with a note")
     p.add_argument("--no-sync", action="store_true", help="don't move the workspace repos to the base branch")
     p.add_argument("--make-default", action="store_true", help="make this board the workspace default")
+    p.add_argument("--architecture", choices=ARCHITECTURES,
+                   help="record how the workspace is laid out (after the boards are onboarded): multi-tenant (needs --tenant), "
+                        "single (one app) or shared-board (several repos, one board); then cards go on the right board")
+    p.add_argument("--tenant", action="append", default=[], metavar="CODE=owner/repo",
+                   help="with --architecture multi-tenant: a tenant's code and its frontend repo, e.g. aplus=acme/advisorsplus-app-fe (repeatable)")
+    p.add_argument("--default", help="with --architecture: the board (config name) used when a card doesn't name one")
     p.add_argument("--detect-verify", action="store_true",
                    help="only (re)scan this workspace's repos and add missing verify_commands to its bound configs")
     args = p.parse_args(argv)
@@ -514,7 +588,9 @@ def main(argv):
             "bound_configs": bindings.get("configs") or [],
             "default": bindings.get("default"),
             "library": reg.list_configs(),
-            "repos": [{"slug": slug, "path": str(path),
+            "architecture": bindings.get("architecture"),
+            "tenants": bindings.get("tenants") or {},
+            "repos": [{"slug": slug, "path": str(path), "kind": repo_kind(path),
                        "branch": preflight.out(path, "branch", "--show-current")}
                       for slug, path in verify_detect.workspace_repos(root)],
             "bases": base_branch.workspace(root, "dev"),  # per repo: the branch PRs would target, with a note when it isn't dev
@@ -522,6 +598,10 @@ def main(argv):
         }, indent=2))
         return
 
+    if args.architecture:
+        root = Path(args.root).expanduser().resolve() if args.root else (reg.find_workspace_root() or project_root())
+        set_architecture(root, args.architecture, args.tenant, args.default, args.write)
+        return
     if args.detect_verify:
         root = Path(args.root).expanduser().resolve() if args.root else (reg.find_workspace_root() or project_root())
         names = (reg.load_bindings(root) or {}).get("configs") or []

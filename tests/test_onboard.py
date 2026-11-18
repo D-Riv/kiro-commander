@@ -96,6 +96,70 @@ class Onboard(tp.Preflight):
         self.onboard("--provider", "github", "--repo", "acme/remote-only", "--write", "--no-sync", "--base", "staging")
         self.assertEqual(json.loads((self.home / "configs/remote-only.json").read_text())["base_branch"], "staging")
 
+    def two_boards(self):
+        self.make("aplus-fe"); self.make("primax-fe"); self.make("shared-be")
+        for repo in ("aplus-fe", "primax-fe", "shared-be"):
+            self.onboard("--provider", "github", "--repo", f"acme/{repo}", "--write", "--no-sync")
+
+    def test_multi_tenant_architecture_records_each_tenants_board(self):
+        self.two_boards()
+        d = json.loads(self.onboard("--discover").stdout)
+        self.assertIsNone(d["architecture"])
+        self.assertEqual({r["slug"]: r["kind"] for r in d["repos"]}["acme/aplus-fe"], "other")
+        args = ("--architecture", "multi-tenant", "--tenant", "aplus=acme/aplus-fe", "--tenant", "primax=primax-fe")
+        out = self.onboard(*args).stdout
+        self.assertIn("tenant aplus: frontend acme/aplus-fe, cards are filed on board 'aplus-fe'", out)
+        self.assertIn("dry run", out)
+        self.assertNotIn("architecture", self.bindings(), "a dry run writes nothing")
+        self.onboard(*args, "--write")
+        b = self.bindings()
+        self.assertEqual(b["architecture"], "multi-tenant")
+        self.assertEqual(b["tenants"], {"aplus": {"repo": "acme/aplus-fe", "board": "aplus-fe"},
+                                        "primax": {"repo": "acme/primax-fe", "board": "primax-fe"}})
+        self.assertEqual(b["default"], "aplus-fe", "the first tenant's board is the default unless --default says otherwise")
+        # binding another board later keeps what was recorded
+        self.make("extra"); self.onboard("--provider", "github", "--repo", "acme/extra", "--write", "--no-sync")
+        self.assertEqual(self.bindings()["tenants"]["primax"]["board"], "primax-fe")
+        self.assertEqual(json.loads(self.onboard("--discover").stdout)["architecture"], "multi-tenant")
+        self.onboard(*args, "--default", "primax-fe", "--write")
+        self.assertEqual(self.bindings()["default"], "primax-fe")
+
+    def test_architecture_refusals(self):
+        r = self.onboard("--architecture", "multi-tenant", "--tenant", "a=acme/x", ok=False)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("no boards are bound", r.stderr)
+        self.two_boards()
+        cases = [(("--architecture", "multi-tenant"), "needs at least one --tenant"),
+                 (("--architecture", "multi-tenant", "--tenant", "aplus"), "must look like aplus=owner/repo"),
+                 (("--architecture", "multi-tenant", "--tenant", "Bad_Code=acme/aplus-fe"), "must look like"),
+                 (("--architecture", "multi-tenant", "--tenant", "x=acme/not-a-board"), "is not a bound board"),
+                 (("--architecture", "multi-tenant", "--tenant", "aplus=aplus-fe", "--default", "nope"), "is not a bound board"),
+                 (("--architecture", "single"), "needs --default"),
+                 (("--architecture", "single", "--default", "shared-be", "--tenant", "a=acme/aplus-fe"), "only applies to --architecture multi-tenant")]
+        for args, msg in cases:
+            with self.subTest(msg):
+                r = self.onboard(*args, "--write", ok=False)
+                self.assertEqual(r.returncode, 2, r.stdout)
+                self.assertIn(msg, r.stderr)
+        self.assertNotIn("architecture", self.bindings())
+
+    def test_single_and_shared_board_architectures(self):
+        self.two_boards()
+        for arch in ("single", "shared-board"):
+            self.onboard("--architecture", arch, "--default", "shared-be", "--write")
+            b = self.bindings()
+            self.assertEqual((b["architecture"], b["default"]), (arch, "shared-be"))
+            self.assertNotIn("tenants", b)
+
+    def test_discovery_describes_what_each_repo_is(self):
+        (self.fe / "package.json").write_text(json.dumps({"dependencies": {"next": "15"}}))
+        sb = self.make("sb"); (sb / ".storybook").mkdir()
+        be = self.make("cms"); (be / "package.json").write_text(json.dumps({"dependencies": {"@strapi/strapi": "5"}}))
+        api = self.make("api"); (api / "go.mod").write_text("module x\n")
+        kinds = {r["slug"]: r["kind"] for r in json.loads(self.onboard("--discover").stdout)["repos"]}
+        self.assertEqual(kinds, {"acme/fe": "nextjs frontend", "acme/sb": "storybook (component library)",
+                                 "acme/cms": "strapi (CMS)", "acme/api": "go service"})
+
     def test_second_board_keeps_default_unless_asked(self):
         self.onboard("--provider", "github", "--repo", "acme/board", "--write")
         self.onboard("--provider", "github", "--repo", "acme/other", "--write")

@@ -52,6 +52,10 @@ source: <storybook story/docs url | component folder | name>
 | aplus | `advisors-plus/<Name>/` | `advisorsplus-app-fe` | 3001 | `Advisors<Name>` |
 
 A story URL `tenants-advisors-plus-…` means `aplus`; `tenants-primax-…` means `primax`.
+**Which repo is a tenant's frontend** is whatever onboarding recorded: run `python3 ~/.kiro/skills/kiro-commander/scripts/tenants.py`
+for `{code: {repo, board, path}}`; the table above is the fallback for a workspace onboarded before that. A card lives on its
+tenant's own board (the frontend repo's issues), and **the card's board never decides which repos get PRs**: `tenant:` does.
+The shared layers (Strapi, BFF, Storybook) get a PR whenever the component needs one, whichever board the card is on.
 All repos are siblings under `<ws>`: `storybook-app`, `strapi-mt-be-app`,
 `bff-api-layer`, and the frontend(s). **Base branch: `dev`, or the repo's default branch (`main`) where a repo has
 no `dev`.** Resolve it per repo with `python3 ~/.kiro/skills/kiro-commander/scripts/base_branch.py <repo-dir>`; wherever

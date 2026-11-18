@@ -23,10 +23,11 @@ All commands run from the workspace root as `python3 ~/.kiro/skills/kiro-command
    Three baseline criteria are always added; don't repeat them. Keep it to the criteria and spec
    fields. Do NOT write the Strapi schema or GraphQL contract: Build derives and posts those for
    approval. Do not add anything you did not see in the source.
-4. **Confirm.** Show the draft verbatim and ask which board to file it on if the user has not said
-   (default board is fine). Do not file without a clear yes. File it ONCE.
-5. **File.** Repeat the same `draft` command with `--create` (add `--config-name <board>` for a
-   non-default board). It refuses when any board already has a card for the component; relay that
+4. **Confirm.** Show the draft verbatim and say which board it will land on: a one-tenant card goes on that tenant's
+   own board (`python3 scripts/tenants.py board <tenant>` prints it), a card for several tenants on the workspace default.
+   Do not file without a clear yes. File it ONCE.
+5. **File.** Repeat the same `draft` command with `--create` (it picks the board itself; add `--config-name <board>` only
+   if the user names a different one). It refuses when any board already has a card for the component; relay that
    and stop unless the user explicitly wants a second card (`--force`). Report the issue URL and
    say the next step: `/kiro-commander run`.
 ## Hard rules

@@ -132,6 +132,19 @@ class Doctor(unittest.TestCase):
         self.assertIn("✅ $KCTEST_NPM_TOKEN: saved by `kc env`", r.stdout)
         self.assertNotIn(SECRET, r.stdout + r.stderr)
 
+    def test_architecture_is_reported_and_missing_is_only_a_warning(self):
+        ws = self.make_workspace()
+        r = self.doctor(cwd=ws / "fe", KCTEST_NPM_TOKEN="x")
+        self.assertIn("architecture: not recorded", r.stdout)
+        import hashlib
+        slug = f"ws-{hashlib.sha1(str(ws.resolve()).encode()).hexdigest()[:8]}"
+        f = self.home / "workspaces" / slug / "bindings.json"
+        b = json.loads(f.read_text())
+        f.write_text(json.dumps({**b, "architecture": "multi-tenant", "tenants": {"aplus": {"repo": "acme/fe", "board": "fe"}}}))
+        r = self.doctor(cwd=ws / "fe", KCTEST_NPM_TOKEN="x")
+        self.assertIn("✅ architecture: multi-tenant (aplus -> fe)", r.stdout)
+        self.assertNotIn("not recorded", r.stdout)
+
     def test_missing_strapi_login_names_are_warned(self):
         ws = self.make_workspace()
         (ws / ".kiro").mkdir()

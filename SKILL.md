@@ -116,14 +116,21 @@ a terminal. Drive it like this, and keep every question in ONE short numbered me
 3. **Ask** (one message, numbered, with your recommended answer on each):
    1. Workspace root — show `workspace_root`; confirm.
    2. Board: GitHub Issues (default) or Monday.
-   3. GitHub: which repo's issues are the board — list the discovered repos by number. Don't
-      guess a recommendation here: recommend one only if the user already named it.
-      Monday: a board name to search; run `onboard.py --provider monday --search "<text>"`
-      and let them pick an id.
-   4. Base branch for PRs: default `dev`. Show `bases` from the discovery JSON: any repo whose `note` is non-empty has
+   3. **What kind of workspace is this?** Use `repos[].kind` from the discovery JSON to propose an answer:
+      - **multi-tenant**: a shared back end (CMS, BFF, component library) and one frontend per tenant. Cards for a tenant
+        live on that tenant's frontend repo, and `tenant:` in the card decides which repos get PRs.
+      - **single app**: one repo holds the app and its board.
+      - **several repos, one shared board**: cards for all of them live in one repo.
+   4. **Which repos are boards?** (GitHub: list the discovered repos by number; never recommend a repo the user hasn't
+      named, except as follows.) Multi-tenant: recommend the tenant frontends (the `nextjs frontend` repos) as the boards,
+      ask each one's **tenant code** (short, lowercase: e.g. `aplus`, `primax`; propose one from the repo name and let them
+      correct it), and ask which tenant's board is the **default**. The shared repos (CMS, BFF, library) get a board only
+      if they want to file cards that are purely about them. Single app: that repo. Shared board: the one repo they pick.
+      Monday: a board name to search; run `onboard.py --provider monday --search "<text>"` and let them pick an id.
+   5. Base branch for PRs: default `dev`. Show `bases` from the discovery JSON: any repo whose `note` is non-empty has
       no `dev`, so its PRs will target its default branch (e.g. `main`); say so per repo so nothing is a surprise, and
       offer another name if they use one (`--base <name>`).
-   5. OK to move these repos to the base branch and fast-forward them? List exactly what
+   6. OK to move these repos to the base branch and fast-forward them? List exactly what
       preflight would do. Repos with uncommitted work are never touched.
    **If they chose to continue anyway, or preflight reported any other warning, end that message with a
    warning block as its LAST lines.** Warnings above a list of questions get skipped, so repeat them at the bottom:
@@ -131,13 +138,17 @@ a terminal. Drive it like this, and keep every question in ONE short numbered me
    > packages in advisorsplus-app-fe, primax-app-fe or storybook-app, so a run will stop at once.
    > Fix: quit, run `kc env` in your terminal, then start `kc` again. `kc doctor` rechecks.
    Name each missing item, what it stops (which repos or lanes), and the one-line fix.
-4. **Dry run.** `python3 scripts/onboard.py --root <root> --provider github --repo <owner/name>`
-   (or `--provider monday --board <id>`). Show the plan and the detected verify commands.
-5. **On "yes":** the same command plus `--write` (add `--base <name>` if they chose a base other than `dev`; add `--no-sync` if they declined step 3.5;
-   `--make-default` only when adding a second board they want as default). Then relay: labels
-   created, config path, verify commands written, and the next step (file a card with the
-   `status:backlog` label and a spec body, then `run`). **Close with the same ⚠️ warning block
-   again** if anything is still missing, since a run will fail without it.
+4. **Dry run.** For each board repo: `python3 scripts/onboard.py --root <root> --provider github --repo <owner/name>`
+   (or `--provider monday --board <id>`). Show the plan and the detected verify commands. Then show the architecture the
+   same way (it changes nothing without `--write`): multi-tenant
+   `onboard.py --root <root> --architecture multi-tenant --tenant aplus=<owner/repo> --tenant primax=<owner/repo> [--default <board>]`,
+   single app or shared board `onboard.py --root <root> --architecture single|shared-board --default <board>`.
+5. **On "yes":** run each board's command again plus `--write` (add `--base <name>` if they chose a base other than
+   `dev`; add `--no-sync` if they declined step 3.6), then the architecture command plus `--write` (it needs the boards
+   to exist first, so it runs last). Then relay: the labels created, the config paths, the verify commands written, which
+   board each tenant's cards land on, the default board, and the next step (`/kc add <storybook url>` files a card on
+   the right board; or file an issue with the `status:backlog` label and a spec body; then `run`). **Close with the same
+   ⚠ warning block again** if anything is still missing, since a run will fail without it.
 
 To re-detect verify commands later: `onboard.py --root <root> --detect-verify` (preview),
 then with `--write`.
