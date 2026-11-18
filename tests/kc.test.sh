@@ -43,27 +43,15 @@ mkdir -p "$T/plain/scripts"; cp "$PACK/scripts/update.sh" "$T/plain/scripts/"
 msg="$(KC_PACK="$T/plain" bash "$T/plain/scripts/update.sh" 2>&1 || true)"
 echo "$msg" | grep -q "not a git checkout" || fail "update must explain a non-git pack"
 
-# ---- secrets saved by `kc env` reach the agent's environment, safely ------------------------------
+# ---- secrets saved by `kc env` must NOT reach the agent's environment ------------------------------
 mkdir -p "$T/reg"
-cat > "$T/reg/secrets.env" <<'SEC'
-# a comment
-KCT_A=alpha
-KCT_B=$(touch PWNED)
-KCT_C=keep=equals/and+plus
-KCT_EXISTING=fromfile
-lower=ignored
-not a line
-KCT_EMPTY=
-SEC
-printf '#!/bin/sh\nenv | grep "^KCT_\\|^lower=" | sort > "%s/seen"\n' "$T" > "$T/bin/kiro-cli"; chmod +x "$T/bin/kiro-cli"
-(cd "$T" && KIRO_COMMANDER_HOME="$T/reg" KCT_EXISTING=fromterminal PATH="$T/bin:$PATH" bash "$PACK/scripts/kc.sh")
-grep -qx "KCT_A=alpha" "$T/seen" || fail "kc must load saved secrets"
-grep -qx "KCT_C=keep=equals/and+plus" "$T/seen" || fail "values with = / + must survive"
-grep -qxF 'KCT_B=$(touch PWNED)' "$T/seen" || fail "a value must stay literal text"
+printf '# comment\nKCT_A=alpha\nKCT_B=$(touch PWNED)\nKCT_EXISTING=fromfile\nlower=x\nKCT_OTHER=unrelated\n' > "$T/reg/secrets.env"
+printf '#!/bin/sh\nenv | grep "^KCT_" | sort > "%s/seen"\n' "$T" > "$T/bin/kiro-cli"; chmod +x "$T/bin/kiro-cli"
+(cd "$T" && KIRO_COMMANDER_HOME="$T/reg" KCT_EXISTING=fromterminal KCT_NOT_SAVED=keep PATH="$T/bin:$PATH" bash "$PACK/scripts/kc.sh")
+! grep -q "^KCT_A=" "$T/seen" || fail "a saved secret must not be in the agent's environment"
+! grep -q "^KCT_EXISTING=" "$T/seen" || fail "a saved name exported in the terminal must be dropped before the agent starts"
+grep -qx "KCT_NOT_SAVED=keep" "$T/seen" || fail "unrelated variables must be left alone"
 [ ! -e "$T/PWNED" ] || fail "secrets file must never be evaluated as shell"
-grep -qx "KCT_EXISTING=fromterminal" "$T/seen" || fail "a variable exported in the terminal must win"
-! grep -q "^lower=" "$T/seen" || fail "lowercase names must be ignored"
-! grep -q "KCT_EMPTY" "$T/seen" || fail "empty values must be ignored"
 printf '#!/bin/sh\necho "kiro-cli $*" > "%s/called"\n' "$T" > "$T/bin/kiro-cli"; chmod +x "$T/bin/kiro-cli"
 mkdir -p "$T/envpack/scripts"; echo 'print("ENV RAN")' > "$T/envpack/scripts/env.py"
 [ "$(KC_PACK="$T/envpack" bash "$PACK/scripts/kc.sh" env)" = "ENV RAN" ] || fail "kc env must run env.py"

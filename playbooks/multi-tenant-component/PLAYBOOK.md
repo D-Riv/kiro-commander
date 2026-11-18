@@ -194,7 +194,10 @@ reads or stores the token; it only requires it to be present.
      • CI: export it from a CI secret into the build env
    Regenerate the token at FontAwesome → Account → Settings → tokens if revoked.
    ```
-2. **Install.** A fresh worktree has no `node_modules`. The fastest route is an APFS clone of
+2. **Install.** **Every `npm install` / `npm ci` in this playbook runs as `python3 ~/.kiro/skills/kiro-commander/scripts/npm_secure.py install|ci [flags] [package]`
+   (from the worktree), never as a bare `npm`.** It gives npm the token saved by `kc env` and scrubs it from the
+   output; your own environment does not contain it, so don't look for it, print it or ask the user to paste it.
+   Where this playbook says `npm install`, that is what it means. A fresh worktree has no `node_modules`. The fastest route is an APFS clone of
    the main checkout's (`cp -Rc <ws>/<repo>/node_modules <worktree>/`, seconds, no extra disk
    until files change), then `npm install` to sync it to the branch's lockfile. If it is
    partial (ENOTEMPTY on `@fortawesome/pro-*`): `rm -rf node_modules && npm install`. Never

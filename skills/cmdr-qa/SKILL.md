@@ -37,8 +37,8 @@ bash scripts/stack.sh up --name <item_id> --tenant <aplus|primax> \
 set -a; . ~/.kiro/kiro-commander/stacks/<item_id>/stack.env; set +a   # KC_*_URL, KC_BRANCH_*
 ```
 
-Every worktree that runs Node needs its own `node_modules` first (`npm install`, which
-for the frontends needs `FONTAWESOME_NPM_TOKEN`); `stack.sh` refuses otherwise. Strapi's
+Every worktree that runs Node needs its own `node_modules` first (run `python3 ~/.kiro/skills/kiro-commander/scripts/npm_secure.py install` there, never a bare `npm install`:
+it supplies the saved `FONTAWESOME_NPM_TOKEN` privately, and you can't see the token); `stack.sh` refuses otherwise. Strapi's
 first boot builds its admin panel, so `up` can take several minutes. Exit 69 means a
 service never became ready: read `~/.kiro/kiro-commander/stacks/<item_id>/<service>.log`,
 fix it once, or set the card Blocked with the log tail. Exit 70 with "port … in use"

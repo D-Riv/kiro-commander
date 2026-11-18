@@ -109,10 +109,18 @@ def check_workspace(root: Path) -> list[Row]:
             continue  # already reported above
         rows.append((OK, t["tool"], "found", "") if t["ok"] else
                     (WARN if t["tool"] == "redis-server" else BAD, t["tool"], f"not found (needed for {t['why']})", t["fix"]))
+    import env as kcenv
+    saved = kcenv.load()
     for s in preflight.secrets(repos):
-        rows.append((OK, f"${s['name']}", "set", "") if s["set"] else
-                    (BAD, f"${s['name']}", f"not set (needed by {', '.join(s['repos'])})",
-                     "run `kc env` to set it (hidden prompt, saved privately), then restart `kc`"))
+        n = s["name"]
+        if n in saved:
+            rows.append((OK, f"${n}", "saved by `kc env`; the agents install with it but can't see it", ""))
+        elif os.environ.get(n):
+            rows.append((WARN, f"${n}", "exported in your terminal, so the agents can read it (echo $" + n + ")",
+                         f"run `kc env` to save it privately, then `unset {n}` and restart `kc`"))
+        else:
+            rows.append((BAD, f"${n}", f"not set (needed by {', '.join(s['repos'])})",
+                         "run `kc env` to set it (hidden prompt, saved privately), then restart `kc`"))
     strapi = root / "strapi-mt-be-app"
     if strapi.is_dir():
         envf = root / ".kiro" / ".env.test"

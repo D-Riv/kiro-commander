@@ -121,8 +121,15 @@ class Doctor(unittest.TestCase):
         self.assertIn("✅ QA Strapi login", r.stdout)
         self.assertEqual(r.stdout.count("gh login"), 1, "tools already reported above must not repeat")
         self.assertEqual(r.returncode, 1)
+        # exported in the terminal: works, but the agents could read it, so it is a warning with the fix
         r = self.doctor(cwd=ws / "fe", KCTEST_NPM_TOKEN=SECRET)
-        self.assertIn("✅ $KCTEST_NPM_TOKEN: set", r.stdout)
+        self.assertIn("⚠️  $KCTEST_NPM_TOKEN: exported in your terminal, so the agents can read it", r.stdout)
+        self.assertIn("unset KCTEST_NPM_TOKEN", r.stdout)
+        self.assertNotIn("❌ $KCTEST_NPM_TOKEN", r.stdout)
+        # saved by `kc env`: good, and the value is never printed
+        (self.home / "secrets.env").write_text(f"KCTEST_NPM_TOKEN={SECRET}\n"); (self.home / "secrets.env").chmod(0o600)
+        r = self.doctor(cwd=ws / "fe")
+        self.assertIn("✅ $KCTEST_NPM_TOKEN: saved by `kc env`", r.stdout)
         self.assertNotIn(SECRET, r.stdout + r.stderr)
 
     def test_missing_strapi_login_names_are_warned(self):

@@ -113,6 +113,15 @@ class Preflight(unittest.TestCase):
         self.assertTrue(all("`kc env`" in b for b in rep["blocking"] if "KC_TEST_SECRET" in b), "the fix must be kc env")
         code, _, _ = self.run_pf("--check", "--for", "spawn")
         self.assertEqual(code, 0, "the spawn hook never fails")
+        # a secret saved by `kc env` counts as set (it is not in the environment on purpose)
+        home = Path(self.env["KIRO_COMMANDER_HOME"]) if "KIRO_COMMANDER_HOME" in self.env else None
+        if home:
+            home.mkdir(parents=True, exist_ok=True)
+            (home / "secrets.env").write_text("KC_TEST_SECRET=s3cr3t\n")
+            code, rep, _ = self.run_pf("--check", "--for", "run")
+            self.assertEqual(code, 0, "a saved secret satisfies the run check")
+            self.assertTrue(rep["secrets"][0]["set"])
+            (home / "secrets.env").unlink()
         self.env["KC_TEST_SECRET"] = "s3cr3t"
         code, rep, _ = self.run_pf("--check", "--for", "run")
         self.assertEqual(code, 0)

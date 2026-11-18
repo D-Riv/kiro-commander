@@ -91,6 +91,9 @@ Write nothing to any repo. Report event `finish` with "plan revised, awaiting ap
    which findings it fixes), then `board.py set-status <item_id> "In Review"`. Exit.
 
 ## Hard rules (ported from super-build)
+- **Secrets are not yours to see.** Install packages with `python3 ~/.kiro/skills/kiro-commander/scripts/npm_secure.py install|ci` (never a bare `npm`): it passes the
+  token saved by `kc env` to npm and scrubs it from the output. Never print, echo, search for or ask the user for
+  a token; if an install fails for a missing token, set the card Blocked and say "run `kc env`".
 
 - **Never merge.** The Review lane owns merge, through the gate, pinned to the SHA
   it reviewed.

@@ -137,7 +137,7 @@ do_up() {
   [[ -f "$main_fe/.env" ]] || die "no frontend .env at $main_fe/.env" 70
   for d in "$S_DIR" "$F_DIR"; do
     [[ -d "$d/node_modules" && -n "$(ls -A "$d/node_modules" 2>/dev/null)" ]] \
-      || die "$d has no node_modules — install deps there first (npm install; frontends need FONTAWESOME_NPM_TOKEN)" 70
+      || die "$d has no node_modules — install deps there first (python3 ~/.kiro/skills/kiro-commander/scripts/npm_secure.py install; frontends need the token saved with `kc env`)" 70
   done
 
   mkdir -p "$RUN/strapi-db" "$RUN/redis"

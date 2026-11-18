@@ -7,9 +7,10 @@
   kc env unset NAME
 
 The secrets file is <registry>/secrets.env (default ~/.kiro/kiro-commander/secrets.env), mode 600, outside the
-pack and git. `kc` loads it into the agent's environment when it starts (a variable already exported in your
-terminal wins). Which names are needed is read from each repo's .npmrc (`${VAR}`), names only. Values are
-never printed, logged or put in a command line. Run this in your terminal, never in the chat. stdlib only.
+pack and git. It is NOT loaded into the agent's environment: the lanes install packages through
+scripts/npm_secure.py, which reads the file itself and scrubs npm's output, so the agent can't print the value.
+Which names are needed is read from each repo's .npmrc (`${VAR}`), names only. Values are never printed, logged
+or put in a command line. Run this in your terminal, never in the chat. stdlib only.
 """
 from __future__ import annotations
 import getpass, os, re, sys

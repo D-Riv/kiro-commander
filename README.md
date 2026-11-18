@@ -46,7 +46,7 @@ tells you exactly what is missing. This is the list it checks.
 |---|---|
 | Node and npm (the versions your repos use), Go (for the BFF) | Build runs each repo's checks; QA runs the stack. |
 | `redis-server` (`brew install redis`) | QA starts its own throwaway Redis. |
-| `FONTAWESOME_NPM_TOKEN` set with `kc env`, if your repos' `.npmrc` uses it | `npm install` in the worktrees needs it. |
+| `FONTAWESOME_NPM_TOKEN` saved with `kc env`, if your repos' `.npmrc` uses it | The lanes' `npm install` in the worktrees needs it, and gets it without ever showing it to the agent. |
 | `STRAPI_LOCAL_EMAIL` and `STRAPI_LOCAL_PASSWORD` in `<workspace>/.kiro/.env.test` | QA logs into its copy of Strapi with these. The file is never printed or committed. |
 | A Strapi `.env` and `.tmp/data.db` in your main `strapi-mt-be-app` checkout | QA copies that database. It never touches your own. |
 | Free ports 1338, 8081, 3101, 6390 | The QA stack. Your own servers (1337, 8080, 3000, 3001) can stay running. |
@@ -81,8 +81,9 @@ kc env
 
 `kc env` finds every secret your repos' `.npmrc` files reference (for example `FONTAWESOME_NPM_TOKEN`) and asks
 for the ones you haven't set, at a **hidden prompt**. The values are saved to
-`~/.kiro/kiro-commander/secrets.env`, readable only by you, and loaded into the agent's environment each time
-you start `kc`. They never go through the chat, your shell history or your `.zshrc`. See
+`~/.kiro/kiro-commander/secrets.env`, readable only by you. They never go through the chat, your shell history
+or your `.zshrc`, and the agents never see the value: they install packages through a wrapper that supplies it
+privately and scrubs it from the output. See
 [Secrets](#secrets-kc-env) for what that does and doesn't protect.
 
 That is all the terminal setup. Everything else happens in chat.
@@ -217,13 +218,19 @@ The agents need it in their environment, but you should never paste it into a ch
 | `kc env set NAME` | Set or replace one by hand. Also accepts the value on stdin: `echo "$TOKEN" \| kc env set NAME`. |
 | `kc env unset NAME` | Remove one. |
 
-- Stored in `~/.kiro/kiro-commander/secrets.env` (mode 600, outside the pack and git). `kc` loads it as plain
-  `NAME=value` lines (never run as shell). A variable already exported in your terminal wins.
-- **What it protects:** the value never appears in a chat, a command line, your shell history or your `.zshrc`, and
-  the lane agents are denied from opening the file with their read tool or any shell command.
-- **What it doesn't:** the agents' shells do have the variable (a lane running `npm install` needs it), so a lane
-  could still print it with `echo $NAME`. Treat the token as available to the agents, and use a token you can revoke.
-- `kc doctor` checks the file's permissions and that every needed secret is set.
+- Stored in `~/.kiro/kiro-commander/secrets.env` (mode 600, outside the pack and git) as plain `NAME=value` lines.
+- **The agents never get the value.** `kc` does not put saved secrets in the agent's environment (and drops them
+  if you also exported them in your terminal). Lanes install packages through `scripts/npm_secure.py`, which
+  reads the file itself, hands the token only to the `npm` process, and scrubs it (plain, URL-encoded and base64)
+  from everything npm prints. So `echo $FONTAWESOME_NPM_TOKEN`, `printenv` and `node -e` in a lane show nothing,
+  and the lane agents are denied from opening the file with their read tool or any shell command.
+- `npm_secure.py` only accepts `install`, `ci`, `i` and `add`, a short list of harmless flags and plain registry
+  package names, so it can't be used to run arbitrary npm scripts with the token.
+- **What it doesn't stop:** `npm install` itself runs the packages' install scripts with the token in their
+  environment, as on any developer machine, so only install code you trust. A deliberately malicious lane could
+  still try to send it out over the network from such a script. Use a token you can revoke.
+- `kc doctor` checks the file's permissions, and warns if a needed secret is exported in your terminal (the agents
+  could read that one): run `kc env`, then `unset NAME`.
 
 ## Everyday commands
 

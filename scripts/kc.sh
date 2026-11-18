@@ -3,21 +3,19 @@
 #   kc                 start the kiro-commander agent (kiro-cli chat --v3 --agent kiro-commander)
 #   kc onboard | add <url> | run [flags] | status | stop
 #                      start the agent already running that verb (same as typing /kiro-commander <verb> in chat)
-#   kc env             set the secrets your repos need (hidden prompt, saved privately, never shown to the agent)
+#   kc env             set the secrets your repos need (hidden prompt, saved privately, never in the agent's environment)
 #   kc doctor          check the install and the workspace; says how to fix what is wrong
 #   kc update          pull the latest pack from its git remote and reinstall (agents included)
 # Anything else is passed to the agent as-is, so `kc "status"` still works.
 set -euo pipefail
 PACK="${KC_PACK:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-# Load the secrets saved by `kc env` into this process (and so into the agent). Strict KEY=value lines only,
-# never evaluated as shell, and a variable already exported in your terminal wins.
+# Secrets saved by `kc env` are deliberately NOT put in the agent's environment: lanes install packages through
+# scripts/npm_secure.py, which reads the file itself and scrubs npm's output. So `echo $NAME` in a lane prints nothing.
+# If one of those names is also exported in your terminal, drop it here so the agent can't see it either.
 SECRETS="${KIRO_COMMANDER_HOME:-$HOME/.kiro/kiro-commander}/secrets.env"
 if [ -f "$SECRETS" ]; then
   while IFS= read -r line || [ -n "$line" ]; do
-    if [[ "$line" =~ ^([A-Z][A-Z0-9_]*)=(.+)$ ]]; then
-      name="${BASH_REMATCH[1]}"
-      [ -n "${!name:-}" ] || export "$name=${BASH_REMATCH[2]}"
-    fi
+    if [[ "$line" =~ ^([A-Z][A-Z0-9_]*)=(.+)$ ]]; then unset "${BASH_REMATCH[1]}"; fi
   done < "$SECRETS"
 fi
 case "${1:-}" in

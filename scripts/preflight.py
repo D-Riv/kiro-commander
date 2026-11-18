@@ -180,7 +180,9 @@ def secrets(repo_paths: list[Path]) -> list[dict]:
         if f.exists():
             for var in re.findall(r"\$\{([A-Z0-9_]+)\}", f.read_text()):
                 need.setdefault(var, []).append(p.name)
-    return [{"name": k, "set": bool(os.environ.get(k)), "repos": sorted(set(v))} for k, v in sorted(need.items())]
+    import env as kcenv  # secrets saved by `kc env` live in a private file, not in the environment
+    saved = kcenv.load()
+    return [{"name": k, "set": bool(os.environ.get(k)) or k in saved, "repos": sorted(set(v))} for k, v in sorted(need.items())]
 
 
 # ---- report ----------------------------------------------------------------------
