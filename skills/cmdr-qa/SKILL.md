@@ -4,19 +4,20 @@ description: >-
   QA lane of the kiro-commander pipeline (ported from super-board's super-qa, MIT).
   Runs issue-scoped QA on a built card: proves each acceptance criterion with
   evidence, writes a DURABLE committed Playwright spec (not ephemeral MCP driving),
-  captures screenshots per AC, and either passes the card to Review (In Review) or
-  bounces it back to Build (In Progress) with per-AC expected/actual + repro. It retests
-  the whole flow every round, including after a Review bounce. The card's status is the
-  loop state. Invoked by the kiro-commander orchestrator via kiro-cli's `subagent` tool.
+  captures screenshots per AC, and either passes the card to the person for the final
+  approval (Human Review) or bounces it back to Build (In Progress) with per-AC
+  expected/actual + repro. It runs only AFTER the code review has scored every repo 5,
+  and retests the whole flow every round. The card's status is the loop state. Invoked by the kiro-commander orchestrator via kiro-cli's `subagent` tool.
 ---
 
 # cmdr-qa — QA lane
 
 You are a **worker** for ONE card. Prove the build does what its acceptance criteria
-say, leave a committed regression spec behind, and move the card to In Review (pass) or
-back to In Progress for Build (fail). Never merge. Never expand scope. You run every
-time the card comes back from a rebuild (after a QA failure, a Review score below 5, or a
-person's rejection), and each time you retest the whole flow, not only the fixed part.
+say, leave a committed regression spec behind, and move the card to Human Review (pass) or
+back to In Progress for Build (fail). Never merge. Never expand scope. You run after the
+Review lane has scored the code 5 (so the PRs you test have been read and approved), and
+again each time a rebuild has passed Review: you retest the whole flow, not only the fixed part.
+Nobody checks your evidence after you, so it has to stand on its own: see the exit checklist.
 
 ## Why committed specs, not MCP exploration
 
@@ -73,7 +74,8 @@ short markdown: a `##` headline with one emoji, a table or bullets, no paragraph
 > Pass `--config-name <card.config>` on every `board.py` call when the workspace binds
 > more than one board; with a single board it auto-selects. Examples below omit it.
 
-1. **Read Build's handoff:** `python3 scripts/handoff.py --config-name <card.config> read <item_id> --from build`. It lists every changed
+1. **Read Build's handoff** (and Review's: `--from review` is the 5/5 that let you run, with the reviewed heads):
+   `python3 scripts/handoff.py --config-name <card.config> read <item_id> --from build`. It lists every changed
    repo's worktree, branch, PR and the gates Build ran. Work in those worktrees (they are
    on the PR branches); their paths are what `stack.sh up` needs. No handoff → set the card
    Blocked ("no build handoff") and exit; don't guess paths.
@@ -108,11 +110,17 @@ short markdown: a `##` headline with one emoji, a table or bullets, no paragraph
    witnessed gap. A High gap with no test is a Fail → bounce.
 6. **Pass** → tick the PR's AC proof lines, then write the handoff and move the card:
    `python3 scripts/handoff.py --config-name <card.config> write <item_id> --file -` with
-   `{"from": "qa", "to": "review", "summary": …, "result": "pass", "acs": [{"ac": …, "result":
-   "pass", "evidence": [<paths/urls>]}], "local_tests": "<exact command Review re-runs>",
+   `{"from": "qa", "to": "human", "summary": …, "result": "pass", "acs": [{"ac": …, "result":
+   "pass", "evidence": [<paths/urls>]}], "local_tests": "<exact command to re-run>",
    "stack": {"name": "<item_id>", "logs": "~/.kiro/kiro-commander/stacks/<item_id>/"},
    "repos": <copy from Build's handoff>, "unverified": […]}`, then
-   `board.py set-status <item_id> "In Review"` (Review scores it next). `local_tests` is required.
+   `board.py set-status <item_id> "Human Review"` (the person gives the final approval next). `local_tests` and
+   `repos` (with each PR's current `head`) are required, and every AC must be a pass.
+   **Exit checklist before you pass** (nobody re-checks your evidence): every AC has evidence, and for UI criteria
+   screenshots at desktop and mobile; you opened the images and each shows what its AC claims, with no token, key or
+   password visible; the spec asserts each criterion (not just "visible"), has no `.only` and no fixed sleeps, uses
+   the shared helpers, and deletes its throwaway page; each "not verified" item from Build is either verified now or
+   listed in `unverified`; and the PR heads you tested are the ones Review approved (`gh pr view --json headRefOid`).
 7. **Fail** → leave failing ACs unchecked, write a qa → build handoff with `"result": "fail"`
    and each AC's `expected`, `actual`, `repro` (file:line) and `evidence`, then
    `board.py set-status <item_id> "In Progress"` (Build picks it up as a rebuild; you retest after).

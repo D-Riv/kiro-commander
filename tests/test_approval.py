@@ -60,9 +60,16 @@ class Decide(unittest.TestCase):
         self.assertNotIn("revision cap", approval.decide(u(PLAN, "not approved: a"))["reason"])
 
 
-def final_gate(score=5):
-    p = {"v": 1, "item_id": "1", "from": "review", "to": "human", "summary": "clean", "result": "approved", "score": score}
+def final_gate():
+    """The QA pass addressed to the person: the moment the card starts waiting for them."""
+    p = {"v": 1, "item_id": "1", "from": "qa", "to": "human", "summary": "all pass", "result": "pass",
+         "acs": [{"ac": "a", "result": "pass"}], "local_tests": "npm test", "repos": [{"repo": "a/b", "pr": 1, "head": "x", "role": "fe", "branch": "b", "worktree": "/w"}]}
     return handoff.render(p)
+
+
+def review_ok():
+    return handoff.render({"v": 1, "item_id": "1", "from": "review", "to": "qa", "summary": "clean", "result": "approved",
+                           "score": 5, "repos": [{"repo": "a/b", "pr": 1, "head": "x"}]})
 
 
 def bounce():
@@ -79,8 +86,9 @@ class FinalGate(unittest.TestCase):
             ("not approved with a reason", u(final_gate(), "not approved: hero text is wrong"), "rejected"),
             ("a plan-stage approval does not count", u(PLAN, "approved", final_gate()), "pending"),
             ("a bounce is not the gate", u(bounce(), "approved"), "pending"),
-            ("rework, new 5/5, old approval does not carry over", u(final_gate(), "approved", bounce(), final_gate()), "pending"),
-            ("rejection then a new 5/5 then approval", u(final_gate(), "not approved: x", bounce(), final_gate(), "approved"), "approved"),
+            ("code review at 5/5 is not the gate: QA hasn't run yet", u(review_ok(), "approved"), "pending"),
+            ("rework, a new QA pass, old approval does not carry over", u(final_gate(), "approved", bounce(), review_ok(), final_gate()), "pending"),
+            ("rejection, rework, a new QA pass, then approval", u(final_gate(), "not approved: x", bounce(), review_ok(), final_gate(), "approved"), "approved"),
         ]
         for name, updates, want in cases:
             with self.subTest(name):

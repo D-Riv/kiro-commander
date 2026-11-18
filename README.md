@@ -4,9 +4,9 @@
 
 kiro-commander is a board-driven build pipeline for [kiro-cli](https://kiro.dev). An
 orchestrator agent takes cards off a board and runs each one through three lane agents,
-**Build → QA → Review**, in isolated git worktrees. Review scores the work 1 to 5; anything below 5 loops back
-(Build fixes, QA retests, Review scores again) until it is a 5, and only then does a person give the final approval.
-Nothing merges except through a SHA-pinned merge gate after that approval.
+**Build → Review → QA**, in isolated git worktrees. Review reads each repo's code and scores it 1 to 5 *before* the
+end-to-end QA; anything below 5 loops back (Build fixes, Review scores again). After QA passes, a person gives the
+final approval. Nothing merges except through a SHA-pinned merge gate after that approval.
 
 - **The board** is GitHub Issues by default (just the `gh` CLI you already have). Monday.com is also supported.
 - **The card** is an issue whose body is the spec. The pipeline moves it with `status:*` labels.
@@ -176,11 +176,11 @@ What happens, and when it needs you:
 |---|---|---|
 | 1 | The **live page** opens in your browser when the first card is dispatched. | Keep it open. |
 | 2 | **Build posts a plan** on the issue: what changes in Strapi, the BFF and the frontend, the proposed schema and GraphQL contract, and **exactly which content types and dynamic zones the component is added to**. The card waits in *In Progress*. | **Read it, then reply on the issue:** `approved` on its own line, or `not approved: <what to change>`. The agent is watching the issue and resumes by itself. After a "not approved" it posts a revised plan (up to 3 times). |
-| 3 | Build writes the code in worktrees and opens **one draft PR per changed repo** (using your `/to-pr` template) into each repo's base branch. The card moves to *QA*. | None. |
-| 4 | **QA** starts an isolated stack from the PR branches, writes and runs the Playwright spec, and posts a table of **screenshots** on the frontend PR (hosted on a separate `kc-evidence` branch, so the images are never in the PR's diff or in `dev`): Strapi fields filled, after publish, and the frontend at desktop and mobile, for the first add and for each variant. Pass → *In Review*; fail → back to Build. | None. Open `http://localhost:3101` while it runs if you want to watch. |
-| 5 | **Review** reviews every PR following your `/self-review` plus extra checks (template, QA evidence, plan match, secrets) and **scores it 1 to 5**. Below 5: its findings go to Build, QA retests, Review scores again, and this repeats (after four builds the card parks as *Blocked* for you). | None. |
-| 6 | At **5/5 with nothing left to fix** the card moves to *Human Review* and the Review comment tells you which PR to read first. | **Read the PRs, then reply on the issue:** `approved`, or `not approved: <what to change>` (your reason goes back to Build and the loop repeats). |
-| 7 | After `approved`, Review merges in order **Strapi → BFF → Frontend** through the SHA-pinned gate (it still runs each repo's checks) and confirms each merge landed. The card moves to *Done* with the PR links. The live page shows a final "run ended" snapshot. | Done. |
+| 3 | Build writes the code in worktrees and opens **one draft PR per changed repo** (using your `/to-pr` template) into each repo's base branch. The card moves to *In Review*. | None. |
+| 4 | **Review** reads **each repo's PR separately** (your `/self-review` plus extra checks: template, plan match, secrets, base branches) and **scores every repo 1 to 5**; the card gets the lowest score. Below 5: its findings go to Build, who fixes, and Review scores again. This happens *before* any end-to-end test, so a stack isn't started for code that needs rework. After four builds the card parks as *Blocked* for you. | None. |
+| 5 | At **5/5** the card moves to *QA*. **QA** starts an isolated stack from the PR branches, writes and runs the Playwright spec, and posts a table of **screenshots** on the frontend PR (hosted on a separate `kc-evidence` branch, so the images are never in the PR's diff or in `dev`): Strapi fields filled, after publish, and the frontend at desktop and mobile, for the first add and for each variant. A failure goes back to Build, and the fix is code-reviewed again before QA retests. | None. Open `http://localhost:3101` while it runs if you want to watch. |
+| 6 | When QA passes, the card moves to *Human Review* and the QA comment tells you what was tested. | **Read the PRs, then reply on the issue:** `approved`, or `not approved: <what to change>` (your reason goes back to Build and the loop repeats). |
+| 7 | After `approved`, Review merges in order **Strapi → BFF → Frontend** through the SHA-pinned gate (it still runs each repo's checks, and refuses code that changed since it was reviewed and tested) and confirms each merge landed. The card moves to *Done* with the PR links. The live page shows a final "run ended" snapshot. | Done. |
 Each lane leaves one readable comment on the issue (PR table, checks, acceptance criteria with
 evidence, what wasn't verified, and the next step). The JSON the next lane reads is folded under
 a collapsed section.
@@ -247,7 +247,7 @@ A mistyped command (`kc doctore`) stops with "Did you mean: kc doctor?" instead 
 |---|---|
 | `/kiro-commander onboard` (or `/kc onboard`) | One-time setup for a workspace. |
 | `/kiro-commander add <storybook url \| Name> [--tenant …]` | Draft and file a multi-tenant component card (asks before filing). |
-| `/kiro-commander run [--low\|--high] [--model <m>]` | Drain the board: Build → QA → Review (looping until 5/5), then waits for your approval to merge. |
+| `/kiro-commander run [--low\|--high] [--model <m>]` | Drain the board: Build → Review (looping until 5/5) → QA, then waits for your approval to merge. |
 | `/kiro-commander status` | Read-only snapshot of every card by lane, what's in flight, and why anything is blocked. |
 | `/kiro-commander stop` | Stop cleanly; the next `run` resumes. |
 | `/cmdr-collect [source]` | Find problems and file verified Backlog cards. |
@@ -313,10 +313,11 @@ python3 scripts/board.py list-ready
                         ──►  commander pulls it, grades it
                              dispatches Build (subagent)   ──►  draft PR opens
    (multi-tenant-component posts its plan + proposed schema as a comment)
-   you reply "approved" ──►  Build → QA → Review lanes run
+   you reply "approved" ──►  Build → Review → QA lanes run
    card → In Progress        (watch each lane stream in the terminal)
-   card → QA → In Review     Review scores 1-5; below 5 loops back to Build → QA → Review
-   card → Human Review  ◄──  a 5/5: you read the PRs and reply "approved"
+   card → In Review          Review scores each repo's code 1-5; below 5 loops back to Build
+   card → QA                 a 5/5 goes on to the end-to-end test; a failure goes back to Build
+   card → Human Review  ◄──  QA passed: you read the PRs and reply "approved"
    card → Done          ◄──  Review merges through the gate ──►  merged to each base branch
    (PR links posted back as a card comment)
 ```
@@ -348,7 +349,7 @@ ways, each for a different purpose:
 
 **0. The live page.** `/kiro-commander run` opens `~/.kiro/kiro-commander/dashboard/index.html`
 in your browser after the first card is dispatched. Cards sit in lanes (Backlog, In Progress,
-QA, In Review, Human Review, Blocked, Done); each in-flight card has a Build → QA → Review → You stepper, a pulsing
+In Review, QA, Human Review, Blocked, Done); each in-flight card has a Build → Review → QA → You stepper, a pulsing
 step and "cmdr-qa working · 3m" while that lane agent is on it, its PR links, and its last
 handoff. It reloads every 5 s, needs no server or network, and ends with a static "run ended"
 snapshot when the queue drains. It is read-only and shows titles and lane summaries, never card
@@ -464,7 +465,7 @@ repurposed to the board + kiro-cli `subagent` architecture.
 
 | Skill | What it does |
 |---|---|
-| `kiro-commander` | Orchestrator: drains the board, grades + routes each card through Build → QA → Review (looping to a 5/5), then merges after your approval. Verbs: `onboard · status · run · stop`. |
+| `kiro-commander` | Orchestrator: drains the board, grades + routes each card through Build → Review (looping to a 5/5) → QA, then merges after your approval. Verbs: `onboard · status · run · stop`. |
 | `cmdr-intake` | Turns a Storybook URL into a ready `multi-tenant-component` card: resolves the real component and tenant, reads it, drafts the spec and acceptance criteria, files it on your yes (`/kiro-commander add`). |
 | `cmdr-collect` | Finds problems (issues, PRs, architecture) and files verified Backlog cards. |
 | `cmdr-ui-refine` | Critique → refine loop that polishes one page or component. |
@@ -479,9 +480,9 @@ force-push, push to a base branch, or read `.env` files.
 
 Lanes share nothing but the card, so each one ends by posting a **handoff** comment
 (a headline, a PR table, a checks table and a "Next" line, with the JSON the next lane reads folded underneath) that the next lane reads first.
-Build → QA lists every changed repo's worktree, branch, PR and gate results. QA → Review
-gives per-criterion verdicts, evidence and the test command. Review → Build (on a bounce)
-lists findings with file:line. `scripts/handoff.py` refuses a handoff missing a required
+Build → Review lists every changed repo's worktree, branch, PR and gate results. Review → QA is the 5/5 with
+each repo's score and the reviewed heads. QA → you gives per-criterion verdicts, evidence and the test command.
+Review → Build (on a bounce) lists findings with file:line, and QA → Build lists the failing criteria. `scripts/handoff.py` refuses a handoff missing a required
 field. You can read every handoff on the issue.
 
 | Skill | What it does |
@@ -501,7 +502,7 @@ board-agnostic; a playbook is a subset of what it can do.
 |---|---|---|
 | `multi-tenant-component` | `playbook: multi-tenant-component` | One existing Storybook component → Strapi → Go BFF → Primax / Advisors Plus frontends. Follows the workspace `component-integration` skill and each repo's steering, with the one approval gate and one draft PR per changed repo. |
 
-A card with no playbook runs the generic Build → QA → Review flow (same scoring, loop and final approval). Add a
+A card with no playbook runs the generic Build → Review → QA flow (same scoring, loop and final approval). Add a
 playbook = one folder under `playbooks/<name>/PLAYBOOK.md`.
 
 **Card spec fields** (`/kiro-commander add` writes these for you; the issue body can hold other text around them):

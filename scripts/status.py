@@ -47,14 +47,14 @@ BOARD = SCRIPTS_DIR / "board.py"
 
 # Board lanes, left to right. Backlog and Done collapse to a line of numbers.
 BOARD_ORDER: tuple[str, ...] = (
-    "Backlog", "In Progress", "QA", "In Review", "Human Review", "Blocked", "Done",
+    "Backlog", "In Progress", "In Review", "QA", "Human Review", "Blocked", "Done",
 )
 COLLAPSED_TAIL = {
     "Backlog": "(queued, collapsed)",
     "Done": "(merged, collapsed)",
 }
 # Which lanes count as "a worker is on this card right now". Human Review is waiting on YOU, not a worker.
-INFLIGHT_STATES = ("In Progress", "QA", "In Review")
+INFLIGHT_STATES = ("In Progress", "In Review", "QA")
 LANE_GLYPH = {"In Progress": "🔨", "QA": "🧪", "In Review": "🔍", "Human Review": "👤"}
 LANE_ROLE = {"In Progress": "Builder ", "QA": "Tester  ", "In Review": "Reviewer"}
 # ───────────────────────────── pure render helpers ─────────────────────────────
@@ -239,7 +239,7 @@ def main(argv: list[str]) -> int:
     print()
     print("▎Workers  (from board state)")
     if not inflight:
-        print("   (idle — no card in In Progress, QA or In Review)")
+        print("   (idle — no card in In Progress, In Review or QA)")
     else:
         for state, c in inflight:
             print(f"   {LANE_GLYPH[state]} {LANE_ROLE[state]}  #{_card_number(c)}  {state}  ·  {_card_title(c)}")

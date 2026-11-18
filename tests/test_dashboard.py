@@ -40,28 +40,38 @@ sys.exit("fake gh: unhandled " + " ".join(a))
 
 class Stages(unittest.TestCase):
     def test_progression_follows_the_board_state(self):
-        b, qa, rv = hand("build", "qa", at="01"), hand("qa", "review", "pass", at="02"), hand("review", "human", "approved", at="03", score=5)
+        b = hand("build", "review", at="01")
+        rv = hand("review", "qa", "approved", at="02", score=5)
+        qa = hand("qa", "human", "pass", at="03")
         cases = [
             ("Backlog", {}, ("pending", "pending", "pending", "pending")),
             ("In Progress", {}, ("active", "pending", "pending", "pending")),
-            ("QA", {"build": b}, ("done", "active", "pending", "pending")),
-            ("In Review", {"build": b, "qa": qa}, ("done", "done", "active", "pending")),
-            ("Human Review", {"build": b, "qa": qa, "review": rv}, ("done", "done", "done", "active")),
+            ("In Review", {"build": b}, ("done", "active", "pending", "pending")),
+            ("QA", {"build": b, "review": rv}, ("done", "done", "active", "pending")),
+            ("Human Review", {"build": b, "review": rv, "qa": qa}, ("done", "done", "done", "active")),
             ("Done", {}, ("done", "done", "done", "done")),
-            # a rebuild after a review bounce is back in Build, whatever the old handoffs say
-            ("In Progress", {"build": b, "qa": qa, "review": hand("review", "build", "bounced", at="04", score=3)},
+            # a rebuild after a review bounce or a QA failure is back in Build, whatever the old handoffs say
+            ("In Progress", {"build": b, "review": hand("review", "build", "bounced", at="04", score=3)},
+             ("active", "pending", "pending", "pending")),
+            ("In Progress", {"build": b, "review": rv, "qa": hand("qa", "build", "fail", at="05")},
              ("active", "pending", "pending", "pending")),
             # Blocked stops at the step after the newest handoff's author
             ("Blocked", {}, ("blocked", "pending", "pending", "pending")),
             ("Blocked", {"build": b}, ("done", "blocked", "pending", "pending")),
-            ("Blocked", {"build": b, "qa": qa}, ("done", "done", "blocked", "pending")),
-            ("Blocked", {"build": b, "qa": qa, "review": hand("review", "human", "blocked", at="05")},
+            ("Blocked", {"build": b, "review": rv}, ("done", "done", "blocked", "pending")),
+            ("Blocked", {"build": b, "review": rv, "qa": hand("qa", "build", "fail", at="06")},
              ("done", "done", "done", "blocked")),
         ]
         for state, hs, want in cases:
             with self.subTest(state=state, lanes=sorted(hs)):
                 got = dashboard.stages(state, hs)
                 self.assertEqual(tuple(got[l] for l in dashboard.STEPS), want)
+
+    def test_columns_and_steps_put_code_review_before_qa(self):
+        self.assertEqual(dashboard.STEPS, ("build", "review", "qa", "you"))
+        names = [c[0] for c in dashboard.COLUMNS]
+        self.assertLess(names.index("In Review"), names.index("QA"))
+        self.assertLess(names.index("QA"), names.index("Human Review"))
 
 
 class Events(unittest.TestCase):
@@ -121,9 +131,9 @@ class Render(unittest.TestCase):
         self.assertIn("revising the plan", dashboard.render_html(d))
 
     def test_human_review_card_asks_for_the_final_approval_and_shows_the_score(self):
-        rv = hand("review", "human", "approved", at="09", score=5)
+        rv = hand("review", "qa", "approved", at="09", score=5)
         data = {"cards": [{"item_id": "7", "name": "Ready", "state": "Human Review", "url": "https://x/7"}], "events": [],
-                "details": {"7": {"hs": {"review": rv}, "stack_up": False, "work": None, "approval": None}}}
+                "details": {"7": {"hs": {"review": rv, "qa": hand("qa", "human", "pass", at="10")}, "stack_up": False, "work": None, "approval": None}}}
         out = dashboard.render_html(data)
         self.assertIn("Human Review · 1", out)
         self.assertIn("ready for your final review", out)

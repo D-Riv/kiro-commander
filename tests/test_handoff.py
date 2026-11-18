@@ -28,13 +28,13 @@ if a[:2] == ["issue", "view"]:
 sys.exit("fake gh: unhandled " + " ".join(a))
 '''
 
-BUILD = {"from": "build", "to": "qa", "summary": "built FeatureCards (strapi, bff, aplus fe)", "tenant": "aplus",
+BUILD = {"from": "build", "to": "review", "summary": "built FeatureCards (strapi, bff, aplus fe)", "tenant": "aplus",
          "repos": [{"repo": "acme/fe", "role": "frontend", "branch": "feature-x-12-dr",
                     "worktree": "/tmp/wt/fe", "pr": 31, "head": "abc123"}],
          "gates": [{"cmd": "npx tsc --noEmit", "result": "pass"}], "unverified": ["live round trip"]}
-QA_PASS = {"from": "qa", "to": "review", "summary": "3/3 ACs pass", "result": "pass",
+QA_PASS = {"from": "qa", "to": "human", "summary": "3/3 ACs pass", "result": "pass",
            "acs": [{"ac": "renders", "result": "pass", "evidence": ["shots/a.png"]}],
-           "local_tests": "npm run test:e2e"}
+           "local_tests": "npm run test:e2e", "repos": BUILD["repos"]}
 
 
 class Handoff(unittest.TestCase):
@@ -60,7 +60,7 @@ class Handoff(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         body = self.comments()[0]["body"]
         self.assertIn("kc-handoff", body)
-        self.assertIn("## 🔨 Build → QA", body)
+        self.assertIn("## 🔨 Build → Review", body)
         self.assertIn("[fe#31](https://github.com/acme/fe/pull/31)", body)  # readable table, linked PR
         self.assertIn("<details>", body)  # the JSON is folded away from the reader
         r = self.run_cli("read", "12", "--from", "build")
@@ -95,18 +95,22 @@ class Handoff(unittest.TestCase):
         must = {"severity": "must", "file": "a.ts:1", "issue": "bug"}
         should = {"severity": "should", "file": "a.ts:2", "issue": "fragile"}
         sugg = {"severity": "suggestion", "file": "a.ts:3", "issue": "nit"}
-        base = {"from": "review", "to": "human", "summary": "s"}
+        repos = [{"repo": "acme/fe", "pr": 31, "head": "abc123"}]
+        ok = {"from": "review", "to": "qa", "summary": "s", "result": "approved", "repos": repos}
+        bounce = {"from": "review", "to": "build", "summary": "s", "result": "bounced"}
         bad = [
-            ({**base, "result": "approved"}, "needs score"),
-            ({**base, "result": "approved", "score": 4}, "needs score 5"),
-            ({**base, "result": "approved", "score": 5, "findings": [should]}, "needs score 5"),
-            ({**base, "result": "approved", "score": 6}, "integer 1-5"),
-            ({**base, "result": "approved", "score": True}, "integer 1-5"),
-            ({**base, "result": "approved", "score": 5, "findings": [{**sugg, "severity": "nit"}]}, "severity must be one of"),
-            ({**base, "to": "build", "result": "bounced", "score": 5, "findings": [must]}, "score of 4 or less"),
-            ({**base, "to": "build", "result": "bounced", "score": 3, "findings": [sugg]}, "at least one must/should"),
-            ({**base, "to": "build", "result": "bounced", "score": 3}, "missing: findings"),
-            ({**base, "to": "done", "result": "merged", "score": 4}, "needs score 5"),
+            ({**ok}, "needs score"),
+            ({**ok, "score": 4}, "needs score 5"),
+            ({**ok, "score": 5, "findings": [should]}, "needs score 5"),
+            ({**ok, "score": 6}, "integer 1-5"),
+            ({**ok, "score": True}, "integer 1-5"),
+            ({**ok, "score": 5, "findings": [{**sugg, "severity": "nit"}]}, "severity must be one of"),
+            ({**ok, "score": 5, "repos": None}, "approved handoff is missing: repos"),
+            ({**ok, "score": 5, "repos": [{"repo": "acme/fe", "pr": 31}]}, "repos[0] is missing: head"),
+            ({**bounce, "score": 5, "findings": [must]}, "score of 4 or less"),
+            ({**bounce, "score": 3, "findings": [sugg]}, "at least one must/should"),
+            ({**bounce, "score": 3}, "missing: findings"),
+            ({"from": "review", "to": "done", "summary": "s", "result": "merged", "score": 4}, "needs score 5"),
         ]
         for payload, msg in bad:
             with self.subTest(msg=msg, result=payload.get("result"), score=payload.get("score")):
@@ -114,20 +118,66 @@ class Handoff(unittest.TestCase):
                 self.assertEqual(r.returncode, 2, r.stdout)
                 self.assertIn(msg, r.stderr)
         self.assertEqual(self.comments(), [])
-        good = [{**base, "result": "approved", "score": 5},
-                {**base, "result": "approved", "score": 5, "findings": [sugg]},  # suggestions never block a 5
-                {**base, "to": "build", "result": "bounced", "score": 4, "findings": [should, sugg]},
-                {**base, "to": "build", "result": "bounced", "score": 2, "findings": [must, should]},
-                {**base, "to": "done", "result": "merged", "score": 5}]
+        good = [{**ok, "score": 5},
+                {**ok, "score": 5, "findings": [sugg]},  # suggestions never block a 5
+                {**bounce, "score": 4, "findings": [should, sugg]},
+                {**bounce, "score": 2, "findings": [must, should]},
+                {"from": "review", "to": "done", "summary": "s", "result": "merged", "score": 5}]
         for payload in good:
             self.assertEqual(self.run_cli("write", "12", "--json", json.dumps(payload)).returncode, 0, payload)
 
-    def test_approved_handoff_tells_the_human_what_to_do(self):
-        text = handoff.render({"from": "review", "to": "human", "summary": "clean", "result": "approved", "score": 5,
-                               "v": 1, "item_id": "3", "findings": [{"severity": "suggestion", "file": "a:1", "issue": "rename"}]})
-        for want in ("**Review score:** 5/5 ★★★★★", "Notes for you (not blocking)", "🟢 Suggestion", "Reply `approved`", "not approved:"):
+    def test_each_repo_is_scored_and_the_card_is_as_good_as_its_weakest(self):
+        repos = [{"repo": "acme/bff", "pr": 5, "head": "a1"}, {"repo": "acme/fe", "pr": 6, "head": "b2"}]
+        base = {"from": "review", "to": "build", "summary": "s", "result": "bounced", "findings": [{"severity": "should", "file": "a:1", "issue": "x"}]}
+        bad = [({**base, "score": 4, "repo_scores": [{"repo": "acme/bff", "score": 5}, {"repo": "acme/fe", "score": 3}]}, "lowest repo score"),
+               ({**base, "score": 4, "repo_scores": [{"repo": "acme/bff", "score": 9}]}, "integer 1-5"),
+               ({**base, "score": 4, "repo_scores": [{"repo": "acme/bff"}]}, "repo_scores[0] is missing: score")]
+        for payload, msg in bad:
+            with self.subTest(msg):
+                r = self.run_cli("write", "12", "--json", json.dumps(payload))
+                self.assertEqual(r.returncode, 2, r.stdout)
+                self.assertIn(msg, r.stderr)
+        good = {**base, "score": 3, "repo_scores": [{"repo": "acme/bff", "score": 5}, {"repo": "acme/fe", "score": 3}]}
+        self.assertEqual(self.run_cli("write", "12", "--json", json.dumps(good)).returncode, 0)
+        text = handoff.render({**good, "v": 1, "item_id": "3"})
+        self.assertIn("Score per repo", text)
+        self.assertIn("acme/fe | 3/5 ★★★☆☆", text)
+
+    def test_the_flow_is_build_review_qa_human(self):
+        repos = [{"repo": "acme/fe", "pr": 1, "head": "abc"}]
+        ok = [{**BUILD}, QA_PASS,
+              {"from": "review", "to": "qa", "summary": "s", "result": "approved", "score": 5, "repos": repos},
+              {"from": "qa", "to": "build", "summary": "s", "result": "fail", "acs": [{"ac": "a", "result": "fail"}]},
+              {"from": "review", "to": "human", "summary": "s", "result": "blocked"}]
+        for payload in ok:
+            self.assertEqual(self.run_cli("write", "12", "--json", json.dumps(payload)).returncode, 0, payload)
+        bad = [({**BUILD, "to": "qa"}, "build handoff goes to review"),
+               ({**QA_PASS, "to": "review"}, "qa handoff goes to human or build"),
+               ({**QA_PASS, "to": "build"}, "qa pass goes to the person"),
+               ({**QA_PASS, "acs": [{"ac": "a", "result": "fail"}]}, "every acceptance criterion must pass"),
+               ({**QA_PASS, "repos": None}, "qa pass handoff is missing: repos"),
+               ({"from": "qa", "to": "human", "summary": "s", "result": "fail", "acs": [{"ac": "a", "result": "fail"}]}, "qa fail goes back to build"),
+               ({"from": "review", "to": "human", "summary": "s", "result": "approved", "score": 5, "repos": repos}, "approved goes to qa"),
+               ({"from": "review", "to": "qa", "summary": "s", "result": "bounced", "score": 3,
+                 "findings": [{"severity": "must", "file": "a:1", "issue": "x"}]}, "bounced goes to build"),
+               ({"from": "review", "to": "qa", "summary": "s", "result": "merged", "score": 5}, "merged goes to done")]
+        for payload, msg in bad:
+            with self.subTest(msg):
+                r = self.run_cli("write", "12", "--json", json.dumps(payload))
+                self.assertEqual(r.returncode, 2, r.stdout)
+                self.assertIn(msg, r.stderr)
+
+    def test_a_passing_qa_tells_the_human_what_to_do(self):
+        text = handoff.render({**QA_PASS, "v": 1, "item_id": "3"})
+        for want in ("**Your turn.**", "Code review scored 5/5", "reply `approved`", "not approved:"):
             self.assertIn(want, text)
-        self.assertEqual(handoff.parse(text)["score"], 5)
+        self.assertEqual(handoff.parse(text)["result"], "pass")
+        review = handoff.render({"from": "review", "to": "qa", "summary": "clean", "result": "approved", "score": 5, "v": 1,
+                                 "item_id": "3", "repos": [{"repo": "a/b", "pr": 1, "head": "x"}],
+                                 "findings": [{"severity": "suggestion", "file": "a:1", "issue": "rename"}]})
+        for want in ("**Review score:** 5/5 ★★★★★", "Notes for you (not blocking)", "🟢 Suggestion", "QA starts an isolated stack"):
+            self.assertIn(want, review)
+        self.assertNotIn("reply `approved`", review, "the person is not asked until QA has passed")
 
     def test_count_filters_by_lane_and_result(self):
         for payload in (BUILD, BUILD, QA_PASS,

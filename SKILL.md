@@ -4,7 +4,7 @@ description: >-
   Board-driven autonomous build pipeline for kiro-cli, ported from
   EricTechPro/super-board (MIT). The board backend is PLUGGABLE — Monday.com or
   GitHub Issues, picked in config. Four verbs — onboard, status, run, stop — take the
-  board's queue (Backlog) to drained across Build → QA → Review lanes, each card run
+  board's queue (Backlog) to drained across Build → Review → QA lanes, each card run
   through those lanes in an isolated git worktree, self-correcting, merged only
   through a SHA-pinned merge gate. Domain-AGNOSTIC: a card can be any implementation
   task; when it names a PLAYBOOK (e.g. `multi-tenant-component`), the Build lane loads that
@@ -21,7 +21,7 @@ This pack is a faithful port of [super-board](https://github.com/EricTechPro/sup
 on **Monday.com** (work) or **GitHub Issues** (personal projects — super-board's native
 home) by changing one line in config. The architecture is identical either way: one
 orchestrator drains a board and routes each card through three generic lanes
-(Build → QA → Review). What changed in the port:
+(Build → Review → QA). What changed in the port:
 
 | super-board (Claude Code) | kiro-commander (kiro-cli) |
 |---|---|
@@ -87,7 +87,7 @@ so they are deterministic, not improvised.
 |---|---|---|
 | `kiro-commander onboard` | you drive `scripts/onboard.py` in chat (see **Onboard** below) | workspace setup: checks tools and `gh` login, moves the workspace repos to the base branch, creates the board's status labels (backlog, in-progress, qa, in-review, human-review, done, blocked), writes a reusable `configs/<name>.json`, binds the workspace, and detects every repo's `verify_commands`. **You ask the user; the script does the work.** |
 | `kiro-commander status` | `python3 scripts/status.py` | read-only snapshot: the 80-col Kanban (every card by lane), the Workers section (cards in flight), Block reasons, and a Health line. ALWAYS run the script and **print its stdout verbatim inside a single fenced code block** — do not summarize, re-align, or collapse lanes; the fixed-width template is deliberate. If it exits with the onboard nudge, the pack is an un-onboarded stub: relay that and stop. Pass `--config-name <name>` only when the workspace binds many boards and you want just one. |
-| `kiro-commander run [--low\|--high] [--model <m>]` | `python3 scripts/preflight.py --for run`, then the drain loop (`references/run.md`) | stop if preflight exits 1 (relay its ❌ lines); else pull the next queue card, route it Build → QA → Review, merge when green, repeat until the queue drains. After the first dispatch run `python3 scripts/dashboard.py start` (opens the live page); run `dashboard.py stop` when the queue drains. Resumable — state lives on the board. |
+| `kiro-commander run [--low\|--high] [--model <m>]` | `python3 scripts/preflight.py --for run`, then the drain loop (`references/run.md`) | stop if preflight exits 1 (relay its ❌ lines); else pull the next queue card, route it Build → Review → QA (looping on findings), merge after your final approval, repeat until the queue drains. After the first dispatch run `python3 scripts/dashboard.py start` (opens the live page); run `dashboard.py stop` when the queue drains. Resumable — state lives on the board. |
 | `kiro-commander add <storybook url \| Name> [--tenant …]` | `scripts/intake.py`, following `skills/cmdr-intake/SKILL.md` | turns a Storybook URL into a ready `multi-tenant-component` card: resolves the real component and tenant from `storybook-app`, reads it, drafts the spec + acceptance criteria, files it on your yes. Never starts a run. |
 | `kiro-commander stop` | comment on in-flight cards + end subagents | graceful shutdown (also `dashboard.py stop`). Next `run` resumes. |
 
@@ -167,16 +167,18 @@ the orchestrator's context fills with one card's detail and the drain stalls.
 
 Read `references/run.md` for the full cycle, the loop cap and the two human gates. In summary:
 
-**A card's path:** Backlog → In Progress (Build) → QA → In Review (Review scores it 1-5) → Human Review (you give the
-final approval) → Done. Anything below a 5 goes back to In Progress: Build fixes, QA retests, Review scores again,
-until it is a 5 with nothing left to fix. Only then does a person see it. After the person replies `approved`, the
-Review lane merges (Strapi → BFF → Frontend). After four builds without a 5, the card parks as Blocked.
+**A card's path:** Backlog → In Progress (Build) → In Review (Review reads each repo's code and scores it 1-5) → QA
+(end-to-end test) → Human Review (you give the final approval) → Done. Review comes **before** QA so a 20-minute stack
+isn't spent on code that needs rework. Anything below a 5 goes back to In Progress (Build fixes, Review scores again);
+a QA failure also goes back to Build, and the fix is code-reviewed again before QA retests. Only after a 5 **and** a QA
+pass does a person see it. After the person replies `approved`, the Review lane merges (Strapi → BFF → Frontend). After
+four builds the card parks as Blocked.
 
-Each cycle finishes what is in flight before starting new work (`board.py list-all`, one card at a time, in the order
-Human Review → In Review → QA → In Progress → Backlog):
+Each cycle finishes what is furthest along before starting new work (`board.py list-all`, one card at a time, in the
+order Human Review → QA → In Review → In Progress → Backlog):
 1. **Human Review**: `approval.py check <id> --gate final`. `approved` → Review lane in **merge** mode. `not approved:
    <reason>` → back to Build with the reason. Pending → say so once and wait up to 30 minutes, then carry on.
-2. **In Review** → Review lane in **review** mode. **QA** → QA lane. **In Progress** → Build lane (first pass after the
+2. **QA** → QA lane. **In Review** → Review lane in **review** mode. **In Progress** → Build lane (first pass after the
    plan approval, a resume, or a rebuild with the findings), or wait for the plan approval.
 3. **Backlog** → `python3 scripts/board.py list-ready | python3 scripts/router.py` grades it easy/medium/hard (never a
    hand-written description); the run flag + grade pick the `model` (`references/run.md` → "Model ladder").
@@ -184,9 +186,10 @@ Carry each card's `config` through its lanes: the single-card verbs (`get-card`/
 need `--config-name <that config>` when the workspace binds more than one board.
 
 The lanes: **Build** (`skills/cmdr-build`) works in its own worktree off each repo's base branch, opens draft PRs in the
-owner's `/to-pr` format, and moves the card to QA. **QA** (`skills/cmdr-qa`) runs the isolated stack, writes and runs the
-committed Playwright spec, screenshots per AC, then In Review or back to In Progress. **Review** (`skills/cmdr-review`)
-follows the owner's `/self-review` plus the pipeline's extra checks, scores 1-5, and never merges without the person.
+owner's `/to-pr` format, and moves the card to In Review. **Review** (`skills/cmdr-review`) follows the owner's
+`/self-review` plus the pipeline's extra checks, one repo at a time, scores each 1-5 (the card gets the lowest), and sends
+a 5 on to QA. **QA** (`skills/cmdr-qa`) runs the isolated stack, writes and runs the committed Playwright spec,
+screenshots per AC, then Human Review or back to In Progress. Review never merges without QA's pass and the person.
 
 Report cadence (ported): one message at start, one per card completion, one final
 summary. A quiet cycle is a successful cycle — never "nothing new".
@@ -238,7 +241,7 @@ A Ready card drives a cycle unattended, so it must carry enough to run. See
   `playbook: multi-tenant-component | tenant: <primax|aplus|primax,aplus> | component: <Name> | source: <storybook url|folder|name>`.
 - Acceptance criteria the Review lane can check.
 - The pipeline's own **Status** column: `Ready → Needs Approval → Approved →
-  In Progress → QA → Review → Done` (and `Blocked`). The one human gate flips
+  In Progress → In Review → QA → Human Review → Done` (and `Blocked`). The one human gate flips
   `Needs Approval → Approved` from Monday (decision Q11).
 
 ## Files

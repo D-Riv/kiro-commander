@@ -27,10 +27,10 @@ from config_paths import ROOT  # noqa: E402
 
 RUNS, OUT_DIR = ROOT / "runs", ROOT / "dashboard"
 LANES = ("build", "qa", "review")
-STEPS = LANES + ("you",)  # the stepper shows the three agents, then you (final approval)
-STEP_LABEL = {"build": "Build", "qa": "QA", "review": "Review", "you": "You"}
-COLUMNS = tuple((k, k) for k in ("Backlog", "In Progress", "QA", "In Review", "Human Review", "Blocked", "Done"))
-INFLIGHT = ("In Progress", "QA", "In Review", "Human Review", "Blocked")
+STEPS = ("build", "review", "qa", "you")  # code review comes before the end-to-end QA; you approve last
+STEP_LABEL = {"build": "Build", "review": "Review", "qa": "QA", "you": "You"}
+COLUMNS = tuple((k, k) for k in ("Backlog", "In Progress", "In Review", "QA", "Human Review", "Blocked", "Done"))
+INFLIGHT = ("In Progress", "In Review", "QA", "Human Review", "Blocked")
 IDLE_EXIT_S = 15 * 60
 
 
@@ -82,10 +82,10 @@ def stages(state: str, hs: dict) -> dict:
     """step -> done | active | pending | blocked. The board state says where the card is (each lane sets it);
     for Blocked, the newest handoff says which step it stopped at."""
     st = {l: "pending" for l in STEPS}
-    at = {"Backlog": None, "In Progress": 0, "QA": 1, "In Review": 2, "Human Review": 3, "Done": 4}
+    at = {"Backlog": None, "In Progress": 0, "In Review": 1, "QA": 2, "Human Review": 3, "Done": 4}
     if state == "Blocked":
         newest = max(hs.values(), key=lambda h: h.get("at", ""), default=None)
-        idx = ({"build": 1, "qa": 2, "review": 3}.get(newest["from"], 0) if newest else 0)
+        idx = ({"build": 1, "review": 2, "qa": 3}.get(newest["from"], 0) if newest else 0)
     else:
         idx = at.get(state)
     if idx is None:

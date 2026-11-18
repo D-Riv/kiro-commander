@@ -289,11 +289,13 @@ issue in that same repo). Cross-link the sibling PRs and state the merge order:
 "Functionality behaves as described" without a live round trip. Then write the build → qa
 handoff (`scripts/handoff.py`, cmdr-build step 8): one `repos` entry per changed repo with its
 worktree, branch and PR, the gate results from §3, and `tenant`. QA builds its stack from it.
-Then `board.py set-status <item_id> "QA"`. The card then runs QA → Review; Review scores it 1-5 and anything below 5
-comes back to you as findings (cmdr-build "rebuild"), then QA retests and Review scores again. At 5/5 a person gives
-the final approval and the Review lane merges, in order Strapi → BFF → Frontend.
+Then `board.py set-status <item_id> "In Review"`. The card runs Review → QA → you. Review reads each repo's PR with
+your `/self-review` and scores every repo 1-5 *before* any end-to-end test; below 5 comes back to you as findings
+(cmdr-build "rebuild") and Review scores again. Only at 5 does QA run the full flow on the isolated stack; a QA failure
+comes back to you, and the fix is code-reviewed again before QA retests. When QA passes, a person gives the final
+approval and the Review lane merges, in order Strapi → BFF → Frontend.
 
-## Review checklist (cmdr-review applies this to every card on this playbook)
+## Review checklist (cmdr-review applies this to every card on this playbook, per repo, before QA)
 
 - [ ] Phase 0 outcome stated; only changed layers have PRs; the UI library covers every prop
 - [ ] Strapi: editorial model, `type` selector, preview, both zones, both generated type files, **no added `required`**
@@ -304,7 +306,6 @@ the final approval and the Review lane merges, in order Strapi → BFF → Front
 - [ ] No file over 200 lines, no `any`, barrels updated, no logic added in the frontend
 - [ ] Gates run in every repo; lint reported honestly; `/self-review` done; PRs draft, cross-linked, merge order stated
 - [ ] Each PR follows the `/to-pr` template (`pr_lint.py` clean), its branch ends in `-dr`, and it targets that repo's base branch
-- [ ] QA evidence: screenshots for every UI criterion at desktop and mobile, no secret visible; the spec asserts each criterion
 - [ ] The result matches the approved plan (content types, dynamic zones, schema, contract), or the handoff says why not
 
 ## Gotchas that still bite

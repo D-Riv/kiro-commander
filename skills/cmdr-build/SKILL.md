@@ -4,7 +4,7 @@ description: >-
   Build lane of the kiro-commander pipeline (ported from super-board's super-build,
   MIT). Takes one Monday Ready card into its own git worktree off the base branch,
   makes the smallest safe change test-first (TDD, ponytail simplest-first, official
-  docs before any third-party surface), opens a DRAFT PR, and moves the card to QA.
+  docs before any third-party surface), opens a DRAFT PR, and moves the card to In Review (code review comes before QA).
   It NEVER merges — merges go through the Review lane's SHA-pinned merge gate. When
   the card names a playbook, it loads playbooks/<name>/PLAYBOOK.md and follows that
   contract instead of a generic build. Invoked by the kiro-commander orchestrator via
@@ -73,7 +73,7 @@ here stop your work.
 8. **Hand off.** Write the handoff QA starts from (it renders as the one readable "build done" comment with a PR table and the checks; do not post a second prose summary), then move the card:
    ```bash
    python3 scripts/handoff.py --config-name <card.config> write <item_id> --file - <<'JSON'
-   {"from": "build", "to": "qa", "summary": "<one line>", "tenant": "<aplus|primax|->",
+   {"from": "build", "to": "review", "summary": "<one line>", "tenant": "<aplus|primax|->",
     "repos": [{"repo": "<owner/name>", "role": "<strapi|bff|frontend|…>", "branch": "<branch>",
                "worktree": "<absolute path>", "pr": <number>, "head": "<sha>"}],
     "gates": [{"cmd": "<exact command>", "result": "pass|fail|skipped", "note": "<why, if not pass>"}],
@@ -81,7 +81,7 @@ here stop your work.
    JSON
    ```
    One `repos` entry per changed repo. The command refuses (exit 2) if a required field is
-   missing; fix it and re-run. Then `board.py set-status <item_id> "QA"` (QA tests next, then Review). Leave the worktree in place — the merge
+   missing; fix it and re-run. Then `board.py set-status <item_id> "In Review"` (Review reads each repo's code next; QA tests only after Review scores it 5). Leave the worktree in place — the merge
    gate removes it once the PR is merged (`merge_gate.sh` → `cleanup-wt.py --managed-only`).
    Commit everything: a worktree with uncommitted changes is kept. Exit.
 
@@ -89,19 +89,19 @@ here stop your work.
 The orchestrator hands you the reviewer's reason. Re-run only the discovery the reason touches, update the
 plan, and post it with `plan.py post` including a **What changed** section that quotes the reason.
 Write nothing to any repo. Report event `finish` with "plan revised, awaiting approval" and exit.
-## Lifecycle (rebuild: QA failed it, Review scored it below 5, or the person rejected it)
-The card comes back to you as **In Progress** with a handoff addressed to you. Each time round, you fix, QA retests,
-and Review scores again; the loop ends only at a 5/5 and the person's approval.
+## Lifecycle (rebuild: Review scored it below 5, QA failed it, or the person rejected it)
+The card comes back to you as **In Progress** with a handoff addressed to you. Each time round, you fix, Review scores
+the code again, QA tests it once it is a 5, and the loop ends only when QA passes and the person approves.
 1. Read what you were sent: `python3 scripts/handoff.py --config-name <card.config> read <item_id> --to build`.
-   QA's failing ACs (expected, actual, repro) or Review's findings (each with an id and file:line, scored 1-4). If the
+   Review's findings (each with an id and file:line, scored 1-4, per repo) or QA's failing ACs (expected, actual, repro). If the
    newest comments are a person's `not approved: <reason>` after a 5/5, that reason is the work: treat it as a
    **must** finding. Also read each PR's review comments.
 2. Fix every **must** and **should** finding at the cited file:line (suggestions are optional; do them only if free).
    Don't widen scope. Re-run the verification the finding implies, plus the repo's gates.
 3. Commit + push to the SAME branch, and update the PR body if the change affects it (`pr_lint.py` must still pass).
    Confirm every cited finding is addressed; say how, per id.
-4. Write a new build → qa handoff (same shape as step 8; `summary` lists which finding ids you fixed and how), then
-   `board.py set-status <item_id> "QA"`. QA retests the whole flow, not only your fix. Exit.
+4. Write a new build → review handoff (same shape as step 8; `summary` lists which finding ids you fixed and how), then
+   `board.py set-status <item_id> "In Review"`. Review looks at your fix first; QA retests the whole flow after it. Exit.
 ## Hard rules (ported from super-build)
 - **Secrets are not yours to see.** Install packages with `python3 ~/.kiro/skills/kiro-commander/scripts/npm_secure.py install|ci` (never a bare `npm`): it passes the
   token saved by `kc env` to npm and scrubs it from the output. Never print, echo, search for or ask the user for

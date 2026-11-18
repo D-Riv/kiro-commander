@@ -38,6 +38,8 @@ REQUIRED = {
     "review": {"top": ["result"]},
 }
 RESULTS = {"qa": ("pass", "fail"), "review": ("approved", "merged", "bounced", "human-gated", "blocked")}
+# The flow: Build -> Review (code, scored) -> QA (end to end) -> the person. Anything below a 5 or a failure goes back to Build.
+FLOW = {"build": ("review",), "review": ("qa", "build", "human", "done"), "qa": ("human", "build")}
 SEVERITIES = ("must", "should", "suggestion")  # Must Fix / Should Fix / Suggestion; only must and should block a 5/5
 
 
@@ -56,6 +58,14 @@ def validate_review(p: dict, need) -> None:
         if f["severity"] not in SEVERITIES:
             raise HandoffError(f"findings[{i}].severity must be one of {SEVERITIES}, got {f['severity']!r}")
     blocking = [f for f in findings if f["severity"] in ("must", "should")]
+    scores = p.get("repo_scores")
+    if scores is not None:
+        for i, r in enumerate(scores):
+            need(r, ["repo", "score"], f"repo_scores[{i}]")
+            if isinstance(r["score"], bool) or not isinstance(r["score"], int) or not 1 <= r["score"] <= 5:
+                raise HandoffError(f"repo_scores[{i}].score must be an integer 1-5, got {r['score']!r}")
+        if scores and p.get("score") != min(r["score"] for r in scores):
+            raise HandoffError("score must be the lowest repo score (each repo is reviewed separately; the card is as good as its weakest repo)")
     if result in ("approved", "bounced", "merged"):
         score = p.get("score")
         if isinstance(score, bool) or not isinstance(score, int) or not 1 <= score <= 5:
@@ -64,6 +74,10 @@ def validate_review(p: dict, need) -> None:
             raise HandoffError("a bounce needs at least one must/should finding and a score of 4 or less")
         if result in ("approved", "merged") and (score != 5 or blocking):
             raise HandoffError(f"review {result} needs score 5 and no must/should findings")
+    if result == "approved":
+        need(p, ["repos"], "review approved handoff")  # the reviewed heads: merge mode refuses code that changed after this
+        for i, r in enumerate(p["repos"]):
+            need(r, ["repo", "pr", "head"], f"repos[{i}]")
 
 
 def validate(p: dict) -> None:
@@ -78,6 +92,8 @@ def validate(p: dict) -> None:
     if p["to"] not in TARGETS:
         raise HandoffError(f"to must be one of {TARGETS}, got {p['to']!r}")
     lane = p["from"]
+    if p["to"] not in FLOW[lane]:
+        raise HandoffError(f"a {lane} handoff goes to {' or '.join(FLOW[lane])}, not {p['to']!r}")
     rules = REQUIRED[lane]
     need(p, [k for k in rules["top"] if k != "gates"], f"{lane} handoff")
     if lane == "build":
@@ -85,28 +101,37 @@ def validate(p: dict) -> None:
             raise HandoffError("build handoff needs gates: a list of {cmd, result} (empty only if none ran)")
         for i, r in enumerate(p["repos"]):
             need(r, rules["repos"], f"repos[{i}]")
+    if lane == "review" and p.get("result") in RESULTS["review"]:
+        want = {"approved": "qa", "bounced": "build", "merged": "done"}.get(p["result"])
+        if want and p["to"] != want:
+            raise HandoffError(f"a review {p['result']} goes to {want}, not {p['to']!r}")
     if lane in RESULTS and p["result"] not in RESULTS[lane]:
         raise HandoffError(f"{lane} result must be one of {RESULTS[lane]}, got {p['result']!r}")
     if lane == "qa":
         for i, a in enumerate(p["acs"]):
             need(a, rules["acs"], f"acs[{i}]")
         if p["result"] == "pass":
-            need(p, ["local_tests"], "qa pass handoff")
+            need(p, ["local_tests", "repos"], "qa pass handoff")
+            if p["to"] != "human" or any(a["result"] != "pass" for a in p["acs"]):
+                raise HandoffError("a qa pass goes to the person and every acceptance criterion must pass")
+        elif p["to"] != "build":
+            raise HandoffError("a qa fail goes back to build")
     if lane == "review":
         validate_review(p, need)
 
 
 LANE_ICON = {"build": "🔨", "qa": "🧪", "review": "🔍"}
 RESULT_ICON = {"pass": "✅", "fail": "❌", "approved": "✅", "merged": "🎉", "bounced": "↩️", "human-gated": "🛑", "blocked": "⛔", "skipped": "⏭️"}
-NEXT = {"qa": "QA starts an isolated stack from these branches.", "review": "Review checks the PRs against the evidence.",
-        "build": "Build picks the card up again and fixes the items above, then QA retests and Review scores it again.",
+NEXT = {"qa": "QA starts an isolated stack from these branches and tests the whole flow end to end.",
+        "review": "Review reads every PR (your /self-review, one repo at a time) and scores it before QA spends a stack on it.",
+        "build": "Build picks the card up again and fixes the items above; Review then scores it again, and QA tests it once it is a 5.",
         "done": "Nothing left to do."}
-HUMAN_NEXT = {"approved": "**Your turn.** Review the PRs. Reply `approved` on this issue to merge them (Strapi, then BFF, then Frontend), "
-                          "or `not approved: <what to change>` to send it back."}
+HUMAN_NEXT = {"pass": "**Your turn.** Code review scored 5/5 and the end-to-end test passed. Read the PRs, then reply `approved` on this "
+                      "issue to merge them (Strapi, then BFF, then Frontend), or `not approved: <what to change>` to send it back."}
 
 
 def next_step(p: dict) -> str:
-    if p["to"] == "human" and p.get("result") in HUMAN_NEXT:
+    if p["from"] == "qa" and p["to"] == "human" and p.get("result") in HUMAN_NEXT:
         return HUMAN_NEXT[p["result"]]
     return NEXT.get(p["to"], "A person needs to act: see the summary above.")
 
@@ -147,6 +172,8 @@ def render(p: dict) -> str:
            f"> {p['summary']}"]
     if isinstance(p.get("score"), int):
         out.append(f"**Review score:** {p['score']}/5 {stars(p['score'])}")
+    if p.get("repo_scores"):
+        out += ["### Score per repo", _table(["Repo", "Score"], [[r.get("repo"), f"{r['score']}/5 {stars(r['score'])}"] for r in p["repo_scores"]])]
     if p.get("tenant") and p["tenant"] != "-":
         out.append(f"**Tenant:** `{p['tenant']}`")
     if p.get("repos"):

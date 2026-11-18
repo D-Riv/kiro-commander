@@ -6,8 +6,8 @@
 
 Two gates use the same verdict words. `plan` (default): the verdict is read from the card's comments AFTER the
 newest plan comment (the one carrying the marker `kc-plan` or, on older cards, `APPROVAL NEEDED`). `final`: the
-human's last word after the Review lane scored it 5/5; the verdict is read after the newest review handoff whose
-result is `approved`. The words are:
+human's last word after the code review scored 5/5 AND QA passed; the verdict is read after the newest QA handoff
+whose result is `pass` (the one addressed to the person). The words are:
   a line that is exactly `approved`                       -> approved
   a comment whose first line starts `not approved` or `changes`
       (`not approved: <reason>`, `changes: <reason>`; the reason may continue on later lines)
@@ -51,9 +51,9 @@ def _rejection(body: str) -> str | None:
 
 
 def _is_final_gate(body: str) -> bool:
-    """A review handoff that scored 5/5: the card is waiting for the human."""
+    """QA passed on code that was reviewed 5/5: the card is waiting for the human."""
     h = handoff.parse(body)
-    return bool(h and h.get("from") == "review" and h.get("result") == "approved")
+    return bool(h and h.get("from") == "qa" and h.get("to") == "human" and h.get("result") == "pass")
 
 
 def decide(updates: list[dict], gate: str = "plan") -> dict:
@@ -64,7 +64,7 @@ def decide(updates: list[dict], gate: str = "plan") -> dict:
     start = plans[-1] + 1 if plans else 0
     verdict = {"state": "pending", "reason": "", "revision": revision}
     if gate == "final" and not plans:
-        return verdict  # nothing scored 5/5 yet, so an early "approved" on the card means nothing
+        return verdict  # QA hasn't passed yet, so an early "approved" on the card means nothing
     for b in bodies[start:]:
         # a plan comment quotes "reply approved", never a bare line, so bot text can't approve
         reason = _rejection(b)

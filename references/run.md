@@ -7,15 +7,16 @@ the lane skill plus the card.
 
 ## The card's path
 ```
-Backlog ─► In Progress ─► QA ─► In Review ─► Human Review ─► Done          (Blocked = parked for a person)
-            (Build)       (QA)  (Review     (you: final
-                                 scores 1-5)  approval; then merge)
+Backlog ─► In Progress ─► In Review ─► QA ─► Human Review ─► Done          (Blocked = parked for a person)
+            (Build)       (Review:      (QA:    (you: final
+                           code, 1-5)    e2e)    approval; then merge)
 ```
-- **Build** moves the card to **QA** when its draft PRs are up.
-- **QA** retests the whole flow. Pass → **In Review**; fail → back to **In Progress** (Build fixes, QA retests).
-- **Review** scores it 1-5 against the owner's /self-review procedure plus the pipeline's extra checks.
-  Below 5 → findings go back to **In Progress** (Build fixes, QA retests, Review scores again). A **5** with nothing
-  left to fix → **Human Review**. Review never merges on its own.
+- **Build** moves the card to **In Review** when its draft PRs are up.
+- **Review** reads each repo's PR (the owner's /self-review plus the pipeline's extra checks) *before* any end-to-end
+  test, scores every repo 1-5, and the card gets the lowest score. Below 5 → findings go back to **In Progress**
+  (Build fixes, Review scores again). A **5** → **QA**.
+- **QA** runs the isolated stack and tests the whole flow. Fail → back to **In Progress** (the fix is code-reviewed
+  again before QA retests). Pass → **Human Review**.
 - **You** (Human Review) read the PRs and reply on the card: `approved` (Review merges, Strapi → BFF → Frontend,
   then **Done**) or `not approved: <reason>` (your reason goes back to Build as a finding; the loop repeats).
 - The loop stops after **four builds**: the card is parked as Blocked with the latest findings for a person.
@@ -25,7 +26,7 @@ blocks a run (missing tool, `gh` not logged in, an unset secret a repo needs) �
 ❌ lines and stop. It also moves the workspace repos to their base branch and fast-forwards
 them, so a layer QA runs from a main checkout is current.
 State lives on the board, so each cycle starts from `python3 scripts/board.py list-all` (every bound board, each
-card tagged with its `config` and `state`) and **finishes what is in flight before starting new work**:
+card tagged with its `config` and `state`) and **finishes what is furthest along before starting new work**:
 ```
 pick ONE card, in this priority order (ties: lowest item_id):
   1. Human Review ─► approval.py check <id> --gate final
@@ -33,8 +34,8 @@ pick ONE card, in this priority order (ties: lowest item_id):
         rejected ─► rebuild (see "The loop cap"): card → In Progress, dispatch BUILD with the person's reason
         pending  ─► tell the user once ("#<id> is ready for your approval") and wait: approval.py wait --gate final
                     (see "Waiting for the human"); still pending → leave it, carry on with the other cards
-  2. In Review  ─► dispatch REVIEW (mode=review)
-  3. QA         ─► dispatch QA
+  2. QA         ─► dispatch QA
+  3. In Review  ─► dispatch REVIEW (mode=review)
   4. In Progress ─► plan awaiting approval? ─► approval.py wait (see "Waiting for approval")
                     otherwise dispatch BUILD (first pass after approval, a resume, or a rebuild)
   5. Backlog    ─► board.py list-ready | router.py ─► grade ─► model (ladder below) ─► dispatch BUILD
@@ -47,7 +48,7 @@ Before dispatching Build for a card that already has a build, count them:
 `python3 scripts/handoff.py --config-name <card.config> count <item_id> --from build`. At **4 or more**, don't build
 again: `board.py set-status <item_id> "Blocked"` and comment (short markdown) with the latest Review findings or
 rejection reason and "stopped after 4 builds, a person needs to decide". Otherwise dispatch Build in rebuild mode
-and pass it the reason (QA's failure, Review's findings, or the person's `not approved: …` text).
+and pass it the reason (Review's findings, QA's failure, or the person's `not approved: …` text).
 Every board verb that acts on ONE card (`get-card`, `comment`, `set-status`,
 `check-approval`) must target the card's own board: pass `--config-name <card.config>`
 whenever the workspace binds more than one board (a multi-repo workspace). With a
@@ -89,8 +90,8 @@ The user can also approve in chat ("approved #<id>"): then post `approved` on th
 `board.py comment` so the card keeps the record, and resume.
 ## Waiting for the human
 Human Review is the second place the loop waits on a person (the first is the plan). When a card is in Human Review
-and the final gate is pending, say so in one line ("#<id> passed review 5/5: read the PRs and reply `approved`, or
-`not approved: <why>`") and run `python3 scripts/approval.py --config-name <card.config> wait <id> --gate final
+and the final gate is pending, say so in one line ("#<id> passed code review 5/5 and QA: read the PRs and reply
+`approved`, or `not approved: <why>`") and run `python3 scripts/approval.py --config-name <card.config> wait <id> --gate final
 --timeout 600` (repeat up to 3 times). Exit `0` → dispatch Review in merge mode. Exit `4` → rebuild with the `reason`.
 Exit `5` after 30 minutes → park it: the card stays in Human Review, the run finishes its other work, and the next
 `run` re-checks it. The person can also approve in chat ("approved #<id>"): then post `approved` on the card with
@@ -99,8 +100,8 @@ Exit `5` after 30 minutes → park it: the card stays in Human Review, the run f
 
 Lanes share nothing but the card. Each lane ends by writing ONE structured handoff
 comment (`scripts/handoff.py write`) and the next lane starts by reading it
-(`handoff.py read <id> --from <lane>`): Build → QA (repos, worktrees, branches, PRs, gate
-results), QA → Review (per-AC verdicts, evidence, `local_tests`), Review → Build on a bounce
+(`handoff.py read <id> --from <lane>`): Build → Review (repos, worktrees, branches, PRs, gate
+results), Review → QA (the 5/5 and the reviewed heads), QA → you (per-AC verdicts, evidence, `local_tests`), Review → Build on a bounce
 (findings with file:line) or → done / human. `handoff.py` refuses a payload missing a
 required field, so a lane can't hand off half a story. The orchestrator doesn't parse
 handoffs; it routes by the card's status.
@@ -129,7 +130,7 @@ re-dispatched to the matching lane. This is why lanes must leave the card status
    contract as a card comment and leaves the card in **In Progress**. The commander waits for the verdict with
    `approval.py wait` (see "Waiting for approval"); on a later `run` it re-checks with `approval.py check <id>`. The
    user replies **`approved`** to go ahead or **`not approved: <reason>`** to get a revised plan.
-2. **The final approval.** After the Review lane scores a card 5/5, the card sits in **Human Review** until the person
+2. **The final approval.** After the code review scores a card 5/5 and QA passes, the card sits in **Human Review** until the person
    replies **`approved`** (merge) or **`not approved: <reason>`** (rework). `approval.py ... --gate final` reads it.
 Nothing else needs the person: every other step, including the QA ↔ Build ↔ Review loop, is hands-off.
 ## Reconciliation honesty

@@ -17,16 +17,16 @@ board are untouched, so this coexists with your existing workflow fields.
 
 This board has **seven** Status labels (add any that are missing). The pipeline maps its lanes onto them:
 ```
-Backlog ─► In Progress ─► QA ─► In Review ─► Human Review ─► Done          Blocked = parked for a person
+Backlog ─► In Progress ─► In Review ─► QA ─► Human Review ─► Done          Blocked = parked for a person
             │  ▲ the plan's approval gate waits here (comment "approved")
-            └──┘ a rebuild (QA failed it, Review scored it below 5, or you rejected it) comes back here
+            └──┘ a rebuild (Review scored it below 5, QA failed it, or you rejected it) comes back here
 ```
 | Monday label | Pipeline meaning |
 |---|---|
 | **Backlog** | the queue — the commander pulls from here; `cmdr-collect` files new cards here. |
 | **In Progress** | the Build lane owns it, including rebuilds. The multi-tenant-component playbook's **plan approval gate** also parks here (see below). |
-| **QA** | the QA lane retests the whole flow on an isolated stack. |
-| **In Review** | the Review lane scores it 1-5. Below 5 sends it back to In Progress; a 5 with nothing to fix moves it on. |
+| **In Review** | the Review lane reads each repo's code (the owner's `/self-review`) and scores it 1-5. Below 5 sends it back to In Progress; a 5 moves it to QA. This is *before* any end-to-end test. |
+| **QA** | the QA lane tests the whole flow end to end on an isolated stack. A failure goes back to In Progress (the fix is code-reviewed again); a pass moves it on. |
 | **Human Review** | waiting for **you**: reply `approved` (the Review lane merges, Strapi → BFF → Frontend) or `not approved: <reason>`. |
 | **Done** | terminal: every PR is merged to its base branch, with the PR links in the card's comments. |
 | **Blocked** | parked for a person (stopped after four builds, a failed merge, a missing secret...), with a comment saying why. |
