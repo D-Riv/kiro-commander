@@ -69,11 +69,22 @@ for f in "$DEST/agents/"*.json; do
 done
 echo "  agents installed: $(cd "$DEST/agents" && ls *.json | sed 's/.json//' | tr '\n' ' ')"
 
-# Optional shell shortcut `kc` -> kiro-cli chat --v3 --agent kiro-commander. Never edits a shell rc
-# without a yes: KC_ADD_SHORTCUT=yes|no answers for scripts; with no answer and no terminal, it only hints.
+# Optional shell shortcut `kc`. It runs scripts/kc.sh, which starts the agent (kiro-cli chat --v3 --agent
+# kiro-commander) and also handles `kc doctor` and `kc update`. Never edits a shell rc without a yes:
+# KC_ADD_SHORTCUT=yes|no answers for scripts; with no answer and no terminal, it only hints.
 RC="${KC_RC:-$HOME/.$(basename "${SHELL:-zsh}")rc}"
 SHORTCUT_MARK="# kiro-commander shortcut (added by install.sh)"
-if [[ -f "$RC" ]] && grep -qF "$SHORTCUT_MARK" "$RC"; then
+OLD_FN='kc() { kiro-cli chat --v3 --agent kiro-commander "$@"; }'   # written by earlier installs
+NEW_FN="kc() { bash \"$DEST/scripts/kc.sh\" \"\$@\"; }"
+if [[ -f "$RC" ]] && grep -qxF "$OLD_FN" "$RC"; then
+  # You said yes to `kc` before; without this swap `kc doctor` would be sent to the agent as a prompt.
+  tmp="$(mktemp)"
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "$line" == "$OLD_FN" ]]; then printf '%s\n' "$NEW_FN"; else printf '%s\n' "$line"; fi
+  done < "$RC" > "$tmp"
+  cat "$tmp" > "$RC"; rm -f "$tmp"
+  echo "  shortcut: upgraded 'kc' in $RC (it now also runs 'kc doctor' and 'kc update')"
+elif [[ -f "$RC" ]] && grep -qF "$SHORTCUT_MARK" "$RC"; then
   echo "  shortcut: 'kc' is already in $RC"
 else
   answer="${KC_ADD_SHORTCUT:-}"
@@ -82,7 +93,7 @@ else
   fi
   case "$answer" in
     y|Y|yes)
-      printf '\n%s\nkc() { kiro-cli chat --v3 --agent kiro-commander "$@"; }\n' "$SHORTCUT_MARK" >> "$RC"
+      printf '\n%s\n%s\n' "$SHORTCUT_MARK" "$NEW_FN" >> "$RC"
       echo "  shortcut: added 'kc' to $RC — open a new terminal, then just type: kc" ;;
     *) echo "  shortcut: skipped (re-run with KC_ADD_SHORTCUT=yes to add 'kc' to $RC)" ;;
   esac
@@ -92,3 +103,4 @@ echo "   1. read $DEST/SKILL.md"
 echo "   2. kiro-commander onboard   (bind this workspace's board(s) — new or reused)"
 echo "   3. Monday boards need MONDAY_API_TOKEN in the env; GitHub uses gh auth"
 echo "   4. start runs with: kc   (or: kiro-cli chat --v3 --agent kiro-commander), then: /kiro-commander run"
+echo "   5. problems? run: kc doctor      updates: kc update"

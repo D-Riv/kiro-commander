@@ -17,6 +17,7 @@ Ported from [super-board](https://github.com/EricTechPro/super-board) (MIT). Std
 - [Before you start](#before-you-start)
 - [Setup (once)](#setup-once)
 - [Your first run](#your-first-run)
+- [Check and update](#check-and-update)
 - [Everyday commands](#everyday-commands)
 - [Alternative: Monday.com](#alternative-mondaycom)
 - [How it works](#how-it-works)
@@ -62,11 +63,13 @@ cd kiro-commander
 ./install.sh
 ```
 
-The installer asks whether to add a **`kc`** shortcut to your shell (`kc` = `kiro-cli chat --v3 --agent kiro-commander`).
-Say `y`; it does nothing without a yes. It is safe to re-run: it backs up an existing install and
-any agent file it replaces. **To update later:** `git pull && ./install.sh`.
+The installer asks whether to add a **`kc`** shortcut to your shell. Say `y`; it does nothing without a yes.
+`kc` starts the agent (it is `kiro-cli chat --v3 --agent kiro-commander`) and also runs `kc doctor` and `kc update`
+(see [Check and update](#check-and-update)). Re-running the installer is safe: it backs up an existing install and
+any agent file it replaces.
 
 **2. Open a new terminal** so `kc` exists, and log in to GitHub if you haven't: `gh auth login`.
+Then run **`kc doctor`**. It checks your install and tells you the exact fix for anything missing.
 
 **3. Export the secrets your repos need**, in the terminal you will start the agent from
 (kiro-cli and every agent it starts inherit that terminal's environment):
@@ -77,7 +80,9 @@ export FONTAWESOME_NPM_TOKEN=…     # only if your repos' .npmrc uses it
 
 That is all the terminal setup. Everything else happens in chat.
 
-> Without the shortcut, type the long form: `kiro-cli chat --v3 --agent kiro-commander`.
+> Without the shortcut, type the long form: `kiro-cli chat --v3 --agent kiro-commander`. (`kc doctor` and
+> `kc update` then become `python3 ~/.kiro/skills/kiro-commander/scripts/doctor.py` and
+> `bash ~/.kiro/skills/kiro-commander/scripts/update.sh`.)
 > Every `/kiro-commander …` below is typed to the agent **inside that chat**, not into your shell.
 
 ---
@@ -177,6 +182,18 @@ a collapsed section.
 - PRs you merge by hand skip the merge gate, so remove their worktrees yourself (see [Where things live](#where-things-live)).
 
 ---
+
+## Check and update
+
+Two shell commands (typed in your terminal, not in the chat):
+
+| Command | What it does |
+|---|---|
+| `kc doctor` | Checks kiro-cli (3.x), git, `gh` login, Python, that the four agents are installed, current and valid, and, in an onboarded workspace, the tools and secrets your repos need, QA's Strapi login file and database, and the QA ports. Prints the exact fix for each problem. Read-only, offline, never prints a secret. Exit code 1 if anything blocks a run. |
+| `kc update` | Pulls the latest pack from its git remote (fast-forward only) and reinstalls it, agents included. Lists what changed. Refuses if you have local edits in the pack or its history has diverged, and never force-pulls. Restart any open `kc` session afterwards. |
+
+Run `kc doctor` first whenever something misbehaves, and after every `kc update`.
+`kc update` needs the pack to be a git checkout, which it is if you installed from a clone.
 
 ## Everyday commands
 
@@ -633,7 +650,10 @@ playbook: multi-tenant-component | tenant: aplus | component: Hero | source: <st
 | Symptom | Cause / fix |
 |---|---|
 | `/kiro-commander` does nothing | Not installed into the skills dir yet. Run `install.sh`, or just drive it in plain English. |
+| Anything seems wrong | Run `kc doctor`. It checks the install, the agents and your workspace and prints the fix for each problem. |
 | `kc: command not found` | Open a new terminal after `./install.sh`, or re-run it with `KC_ADD_SHORTCUT=yes ./install.sh`. The long form always works: `kiro-cli chat --v3 --agent kiro-commander`. |
+| `kc doctor` starts the agent instead of checking | Your `kc` is the old one-line version. Run `./install.sh` once from your clone; it upgrades the line in your shell rc. |
+| `kc update` says there is nothing to pull from | The pack isn't a git checkout. Re-clone the repo and run `./install.sh`. |
 | The agent fails with "Mode … not found" | You started it on the v2 engine. Use `kc`, or add `--v3`. |
 | Preflight shows ❌ for a secret | Export it (for example `FONTAWESOME_NPM_TOKEN`) in the terminal you start `kc` from, then restart `kc`. |
 | You replied `approved` and nothing happened | It must be a comment on the card's issue, with the word `approved` alone on its own line (not "approved, thanks"). The agent waits up to 30 minutes after posting the plan; after that, say `continue` in chat. |
