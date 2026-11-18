@@ -8,7 +8,8 @@ authenticated (`gh auth status`); the repo comes from config.repo (owner/name) o
 current directory's default remote.
 
 Status model: one label per pipeline state, namespaced `status:` by default
-(`status:backlog`, `status:in-progress`, `status:in-review`, `status:dev-testing`).
+(`status:backlog`, `status:in-progress`, `status:qa`, `status:in-review`, `status:human-review`, `status:done`,
+plus `status:blocked`).
 set_status adds the target status label and removes any other status:* label. The
 queue is the backlog label. The approval gate scans issue comments for the approval
 word. The Task Spec is the issue body (or the text after an optional spec_marker).
@@ -16,8 +17,8 @@ word. The Task Spec is the issue body (or the text after an optional spec_marker
 config.json for provider=github:
   "provider": "github",
   "repo": "owner/name",
-  "labels": { "queue": "status:backlog", "in_progress": "status:in-progress",
-              "in_review": "status:in-review", "done": "status:dev-testing" },
+  "labels": { "queue": "status:backlog", "in_progress": "status:in-progress", "qa": "status:qa",
+              "in_review": "status:in-review", "human_review": "status:human-review", "done": "status:done" },
   "spec_marker": "<!-- spec -->"
 
 Provider contract matches providers/monday.py.
@@ -56,8 +57,10 @@ def _labels(cfg: dict) -> dict:
     return {
         "queue": labels.get("queue") or "status:backlog",
         "in_progress": labels.get("in_progress") or "status:in-progress",
+        "qa": labels.get("qa") or "status:qa",
         "in_review": labels.get("in_review") or "status:in-review",
-        "done": labels.get("done") or "status:dev-testing",
+        "human_review": labels.get("human_review") or "status:human-review",
+        "done": labels.get("done") or "status:done",
         "blocked": labels.get("blocked") or "status:blocked",
     }
 
@@ -92,7 +95,7 @@ def list_ready(cfg: dict) -> list:
 def list_all(cfg: dict) -> list:
     """Every open issue in the pipeline — i.e. carrying a status:* label — grouped
     for the status snapshot. Each card gets a `state`: the human lane name (Backlog /
-    In Progress / In Review / Dev Testing / Blocked) from its status label. A card
+    In Progress / QA / In Review / Human Review / Done / Blocked) from its status label. A card
     with NO status:* label is not ours and is skipped — so a repo's generic `blocked`
     or `enhancement` labels never leak into the board. Unlike list_ready this does
     NOT filter by spec: status shows the real board, not just the buildable queue."""
@@ -102,8 +105,10 @@ def list_all(cfg: dict) -> list:
     label_to_state = {
         labels["queue"]: "Backlog",
         labels["in_progress"]: "In Progress",
+        labels["qa"]: "QA",
         labels["in_review"]: "In Review",
-        labels["done"]: "Dev Testing",
+        labels["human_review"]: "Human Review",
+        labels["done"]: "Done",
         labels["blocked"]: "Blocked",
     }
     out = _gh(["issue", "list", "--state", "open",
@@ -159,8 +164,9 @@ def comment(cfg: dict, item_id: str, text: str) -> dict:
 def set_status(cfg: dict, item_id: str, label: str) -> dict:
     """Add the target status label; remove any other status:* label."""
     labels = _labels(cfg)
-    human = {"Backlog": labels["queue"], "In Progress": labels["in_progress"],
-             "In Review": labels["in_review"], "Dev Testing": labels["done"],
+    human = {"Backlog": labels["queue"], "In Progress": labels["in_progress"], "QA": labels["qa"],
+             "In Review": labels["in_review"], "Human Review": labels["human_review"],
+             "Done": labels["done"], "Dev Testing": labels["done"],  # "Dev Testing" = the old name of Done
              "Blocked": labels.get("blocked", "status:blocked")}
     target = human.get(label, label)
     out = _gh(["issue", "view", str(item_id), "--json", "labels"], cfg)

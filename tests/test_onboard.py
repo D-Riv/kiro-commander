@@ -63,7 +63,38 @@ class Onboard(tp.Preflight):
         self.assertEqual(cfg["verify_commands"], {"acme/fe": "CI=1 npm run test && npm run build"})
         self.assertEqual(self.bindings()["workspace_root"], str(self.ws.resolve()))
         self.assertEqual(self.bindings()["default"], "board")
-        self.assertEqual((self.t / "gh-calls.log").read_text().count("label create"), 5)
+        calls = (self.t / "gh-calls.log").read_text()
+        self.assertEqual(calls.count("label create"), 7)
+        for label in ("status:backlog", "status:in-progress", "status:qa", "status:in-review", "status:human-review",
+                      "status:done", "status:blocked"):
+            self.assertIn(f"label create {label} ", calls)
+        self.assertNotIn("dev-testing", calls)
+        self.assertEqual(cfg["labels"]["qa"], "status:qa")
+        self.assertEqual(cfg["labels"]["human_review"], "status:human-review")
+        self.assertEqual(cfg["base_branch"], "dev")
+        self.assertNotIn("base_note", cfg)
+
+    def test_a_repo_without_dev_falls_back_to_its_default_branch_with_a_note(self):
+        self.make("nodev", branches=("main",))
+        d = json.loads(self.onboard("--discover").stdout)
+        self.assertEqual(d["bases"]["acme/fe"], {"base": "dev", "note": ""})
+        self.assertEqual(d["bases"]["acme/nodev"]["base"], "main")
+        self.assertIn("no `dev` branch", d["bases"]["acme/nodev"]["note"])
+        out = self.onboard("--provider", "github", "--repo", "acme/nodev", "--no-sync").stdout
+        self.assertIn("base_branch: main", out)
+        self.assertIn("no `dev` branch, so PRs target `main`", out)
+        self.onboard("--provider", "github", "--repo", "acme/nodev", "--write", "--no-sync")
+        cfg = json.loads((self.home / "configs/nodev.json").read_text())
+        self.assertEqual(cfg["base_branch"], "main")
+        self.assertIn("target `main`", cfg["base_note"])
+
+    def test_base_flag_is_the_preference(self):
+        self.make("nodev", branches=("main", "develop"))
+        self.onboard("--provider", "github", "--repo", "acme/nodev", "--write", "--no-sync", "--base", "develop")
+        self.assertEqual(json.loads((self.home / "configs/nodev.json").read_text())["base_branch"], "develop")
+        # a board repo that isn't checked out here can't be checked, so the requested branch is taken as given
+        self.onboard("--provider", "github", "--repo", "acme/remote-only", "--write", "--no-sync", "--base", "staging")
+        self.assertEqual(json.loads((self.home / "configs/remote-only.json").read_text())["base_branch"], "staging")
 
     def test_second_board_keeps_default_unless_asked(self):
         self.onboard("--provider", "github", "--repo", "acme/board", "--write")

@@ -44,8 +44,10 @@
       "properties": {
         "queue": { "type": "string", "description": "the Backlog / queue state" },
         "in_progress": { "type": "string" },
+        "qa": { "type": "string" },
         "in_review": { "type": "string" },
-        "done": { "type": "string", "description": "the Dev Testing / done state" },
+        "human_review": { "type": "string", "description": "waiting for the human's final approval" },
+        "done": { "type": "string", "description": "the Done (merged) state" },
         "blocked": { "type": "string" }
       }
     },

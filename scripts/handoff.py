@@ -37,11 +37,33 @@ REQUIRED = {
     "qa": {"top": ["result", "acs"], "acs": ["ac", "result"]},
     "review": {"top": ["result"]},
 }
-RESULTS = {"qa": ("pass", "fail"), "review": ("merged", "bounced", "human-gated", "blocked")}
+RESULTS = {"qa": ("pass", "fail"), "review": ("approved", "merged", "bounced", "human-gated", "blocked")}
+SEVERITIES = ("must", "should", "suggestion")  # Must Fix / Should Fix / Suggestion; only must and should block a 5/5
 
 
 class HandoffError(Exception):
     pass
+
+
+def validate_review(p: dict, need) -> None:
+    """Review handoffs carry a 1-5 score. 5 = nothing left to fix (only suggestions allowed) and is the only
+    way to reach the human's final approval; any must/should finding means a score of 4 or less and a rebuild."""
+    result, findings = p["result"], p.get("findings") or []
+    if result == "bounced":
+        need(p, ["findings"], "review bounce handoff")
+    for i, f in enumerate(findings):
+        need(f, ["severity", "file", "issue"], f"findings[{i}]")
+        if f["severity"] not in SEVERITIES:
+            raise HandoffError(f"findings[{i}].severity must be one of {SEVERITIES}, got {f['severity']!r}")
+    blocking = [f for f in findings if f["severity"] in ("must", "should")]
+    if result in ("approved", "bounced", "merged"):
+        score = p.get("score")
+        if isinstance(score, bool) or not isinstance(score, int) or not 1 <= score <= 5:
+            raise HandoffError(f"review {result} handoff needs score: an integer 1-5, got {score!r}")
+        if result == "bounced" and (score == 5 or not blocking):
+            raise HandoffError("a bounce needs at least one must/should finding and a score of 4 or less")
+        if result in ("approved", "merged") and (score != 5 or blocking):
+            raise HandoffError(f"review {result} needs score 5 and no must/should findings")
 
 
 def validate(p: dict) -> None:
@@ -70,16 +92,30 @@ def validate(p: dict) -> None:
             need(a, rules["acs"], f"acs[{i}]")
         if p["result"] == "pass":
             need(p, ["local_tests"], "qa pass handoff")
-    if lane == "review" and p["result"] == "bounced":
-        need(p, ["findings"], "review bounce handoff")
-        for i, f in enumerate(p["findings"]):
-            need(f, ["severity", "file", "issue"], f"findings[{i}]")
+    if lane == "review":
+        validate_review(p, need)
 
 
 LANE_ICON = {"build": "🔨", "qa": "🧪", "review": "🔍"}
-RESULT_ICON = {"pass": "✅", "fail": "❌", "merged": "🎉", "bounced": "↩️", "human-gated": "🛑", "blocked": "⛔", "skipped": "⏭"}
+RESULT_ICON = {"pass": "✅", "fail": "❌", "approved": "✅", "merged": "🎉", "bounced": "↩️", "human-gated": "🛑", "blocked": "⛔", "skipped": "⏭️"}
 NEXT = {"qa": "QA starts an isolated stack from these branches.", "review": "Review checks the PRs against the evidence.",
-        "build": "Build picks the card up again and fixes the items above.", "done": "Nothing left to do."}
+        "build": "Build picks the card up again and fixes the items above, then QA retests and Review scores it again.",
+        "done": "Nothing left to do."}
+HUMAN_NEXT = {"approved": "**Your turn.** Review the PRs. Reply `approved` on this issue to merge them (Strapi, then BFF, then Frontend), "
+                          "or `not approved: <what to change>` to send it back."}
+
+
+def next_step(p: dict) -> str:
+    if p["to"] == "human" and p.get("result") in HUMAN_NEXT:
+        return HUMAN_NEXT[p["result"]]
+    return NEXT.get(p["to"], "A person needs to act: see the summary above.")
+
+
+def stars(score) -> str:
+    return "★" * score + "☆" * (5 - score) if isinstance(score, int) and 1 <= score <= 5 else ""
+
+
+SEV_ICON = {"must": "🔴 Must fix", "should": "🟡 Should fix", "suggestion": "🟢 Suggestion"}
 
 
 def _cell(v) -> str:
@@ -109,6 +145,8 @@ def render(p: dict) -> str:
     badge = RESULT_ICON.get(p.get("result", ""), "")
     out = [f"## {LANE_ICON[lane]} {lane.title() if lane != 'qa' else 'QA'} → {to.title() if to != 'qa' else 'QA'} {badge}".rstrip(),
            f"> {p['summary']}"]
+    if isinstance(p.get("score"), int):
+        out.append(f"**Review score:** {p['score']}/5 {stars(p['score'])}")
     if p.get("tenant") and p["tenant"] != "-":
         out.append(f"**Tenant:** `{p['tenant']}`")
     if p.get("repos"):
@@ -123,13 +161,14 @@ def render(p: dict) -> str:
                   f"{a.get('ac')}<br>**Expected:** {a.get('expected')}<br>**Actual:** {a.get('actual')}<br>**Repro:** {a.get('repro')}",
                   _evidence(a.get("evidence"))] for a in p["acs"]])]
     if p.get("findings"):
-        out += ["### Findings", _table(["Severity", "Where", "Issue"],
-                [[f.get("severity"), f"`{f.get('file')}`", f.get("issue")] for f in p["findings"]])]
+        title = "Notes for you (not blocking)" if p.get("result") == "approved" else "Findings"
+        out += [f"### {title}", _table(["Severity", "Where", "Issue"],
+                [[SEV_ICON.get(f.get("severity"), f.get("severity")), f"`{f.get('file')}`", f.get("issue")] for f in p["findings"]])]
     if p.get("local_tests"):
         out.append(f"**Re-run locally:** `{p['local_tests']}`")
     if p.get("unverified"):
         out += ["### ⚠️ Not verified"] + [f"- {u}" for u in p["unverified"]]
-    out.append(f"**Next:** {NEXT.get(to, 'A person needs to act: see the summary above.')}")
+    out.append(f"**Next:** {next_step(p)}")
     js = json.dumps(p, indent=2, ensure_ascii=False)
     out.append(f"<details><summary>Machine-readable handoff (read by the next lane)</summary>\n\n```json\n{js}\n```\n\n</details>")
     out.append(f"<sub>{MARKER} v{p.get('v', VERSION)} · card #{p.get('item_id', '?')} · {p.get('at', '')}</sub>")
@@ -185,6 +224,13 @@ def read(cfg_args, item_id, frm=None, to=None) -> dict | None:
     return sorted(found, key=lambda x: (x[0], x[1]))[-1][2] if found else None
 
 
+def count(cfg_args, item_id, frm=None, result=None) -> int:
+    """How many handoffs on the card match (e.g. build handoffs = how many times it has been built)."""
+    card = json.loads(_board(cfg_args, ["get-card", str(item_id)]) or "{}")
+    hits = (parse(u.get("body") or "") for u in card.get("updates") or [])
+    return sum(1 for h in hits if h and (not frm or h["from"] == frm) and (not result or h.get("result") == result))
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="Write or read the structured lane handoff on a card.")
     ap.add_argument("--config-name")
@@ -199,9 +245,16 @@ def main(argv: list[str]) -> int:
     r.add_argument("item_id")
     r.add_argument("--from", dest="frm", choices=LANES)
     r.add_argument("--to", choices=TARGETS)
+    c = sub.add_parser("count")
+    c.add_argument("item_id")
+    c.add_argument("--from", dest="frm", choices=LANES)
+    c.add_argument("--result")
     a = ap.parse_args(argv)
     cfg_args = (["--config", a.config] if a.config else []) + (["--config-name", a.config_name] if a.config_name else [])
 
+    if a.cmd == "count":
+        print(count(cfg_args, a.item_id, a.frm, a.result))
+        return 0
     if a.cmd == "write":
         raw = a.json if a.json is not None else (sys.stdin.read() if a.file == "-" else Path(a.file).read_text())
         try:

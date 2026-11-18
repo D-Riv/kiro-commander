@@ -91,6 +91,54 @@ class Handoff(unittest.TestCase):
             self.assertIn(msg, r.stderr)
         self.assertEqual(self.comments(), [])
 
+    def test_review_score_rules(self):
+        must = {"severity": "must", "file": "a.ts:1", "issue": "bug"}
+        should = {"severity": "should", "file": "a.ts:2", "issue": "fragile"}
+        sugg = {"severity": "suggestion", "file": "a.ts:3", "issue": "nit"}
+        base = {"from": "review", "to": "human", "summary": "s"}
+        bad = [
+            ({**base, "result": "approved"}, "needs score"),
+            ({**base, "result": "approved", "score": 4}, "needs score 5"),
+            ({**base, "result": "approved", "score": 5, "findings": [should]}, "needs score 5"),
+            ({**base, "result": "approved", "score": 6}, "integer 1-5"),
+            ({**base, "result": "approved", "score": True}, "integer 1-5"),
+            ({**base, "result": "approved", "score": 5, "findings": [{**sugg, "severity": "nit"}]}, "severity must be one of"),
+            ({**base, "to": "build", "result": "bounced", "score": 5, "findings": [must]}, "score of 4 or less"),
+            ({**base, "to": "build", "result": "bounced", "score": 3, "findings": [sugg]}, "at least one must/should"),
+            ({**base, "to": "build", "result": "bounced", "score": 3}, "missing: findings"),
+            ({**base, "to": "done", "result": "merged", "score": 4}, "needs score 5"),
+        ]
+        for payload, msg in bad:
+            with self.subTest(msg=msg, result=payload.get("result"), score=payload.get("score")):
+                r = self.run_cli("write", "12", "--json", json.dumps(payload))
+                self.assertEqual(r.returncode, 2, r.stdout)
+                self.assertIn(msg, r.stderr)
+        self.assertEqual(self.comments(), [])
+        good = [{**base, "result": "approved", "score": 5},
+                {**base, "result": "approved", "score": 5, "findings": [sugg]},  # suggestions never block a 5
+                {**base, "to": "build", "result": "bounced", "score": 4, "findings": [should, sugg]},
+                {**base, "to": "build", "result": "bounced", "score": 2, "findings": [must, should]},
+                {**base, "to": "done", "result": "merged", "score": 5}]
+        for payload in good:
+            self.assertEqual(self.run_cli("write", "12", "--json", json.dumps(payload)).returncode, 0, payload)
+
+    def test_approved_handoff_tells_the_human_what_to_do(self):
+        text = handoff.render({"from": "review", "to": "human", "summary": "clean", "result": "approved", "score": 5,
+                               "v": 1, "item_id": "3", "findings": [{"severity": "suggestion", "file": "a:1", "issue": "rename"}]})
+        for want in ("**Review score:** 5/5 ★★★★★", "Notes for you (not blocking)", "🟢 Suggestion", "Reply `approved`", "not approved:"):
+            self.assertIn(want, text)
+        self.assertEqual(handoff.parse(text)["score"], 5)
+
+    def test_count_filters_by_lane_and_result(self):
+        for payload in (BUILD, BUILD, QA_PASS,
+                        {"from": "review", "to": "build", "summary": "s", "result": "bounced", "score": 3,
+                         "findings": [{"severity": "must", "file": "a:1", "issue": "x"}]}):
+            self.assertEqual(self.run_cli("write", "12", "--json", json.dumps(payload)).returncode, 0)
+        self.assertEqual(self.run_cli("count", "12", "--from", "build").stdout.strip(), "2")
+        self.assertEqual(self.run_cli("count", "12", "--from", "review", "--result", "bounced").stdout.strip(), "1")
+        self.assertEqual(self.run_cli("count", "12", "--from", "review", "--result", "approved").stdout.strip(), "0")
+        self.assertEqual(self.run_cli("count", "99", "--from", "qa").stdout.strip(), "1")  # fake gh shares one card
+
     def test_read_picks_newest_and_filters(self):
         self.run_cli("write", "12", "--json", json.dumps(BUILD))
         self.run_cli("write", "12", "--json", json.dumps({**BUILD, "summary": "rebuilt"}))

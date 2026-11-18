@@ -39,26 +39,29 @@ sys.exit("fake gh: unhandled " + " ".join(a))
 
 
 class Stages(unittest.TestCase):
-    def test_progression(self):
-        b, qa = hand("build", "qa", at="01"), hand("qa", "review", "pass", at="02")
+    def test_progression_follows_the_board_state(self):
+        b, qa, rv = hand("build", "qa", at="01"), hand("qa", "review", "pass", at="02"), hand("review", "human", "approved", at="03", score=5)
         cases = [
-            ("Backlog", {}, ("pending", "pending", "pending")),
-            ("In Progress", {}, ("active", "pending", "pending")),
-            ("In Review", {"build": b}, ("done", "active", "pending")),
-            ("In Review", {"build": b, "qa": qa}, ("done", "done", "active")),
-            # a rebuild after a QA pass makes the old QA result stale
-            ("In Review", {"build": hand("build", "qa", at="03"), "qa": qa}, ("done", "active", "pending")),
-            ("In Review", {"build": b, "qa": hand("qa", "build", "fail", at="02")}, ("done", "active", "pending")),
-            ("Blocked", {}, ("blocked", "pending", "pending")),
-            ("Blocked", {"build": b}, ("done", "blocked", "pending")),
-            ("In Progress", {"build": b, "qa": qa, "review": hand("review", "human", "human-gated", at="04")},
-             ("done", "done", "blocked")),
-            ("Dev Testing", {}, ("done", "done", "done")),
+            ("Backlog", {}, ("pending", "pending", "pending", "pending")),
+            ("In Progress", {}, ("active", "pending", "pending", "pending")),
+            ("QA", {"build": b}, ("done", "active", "pending", "pending")),
+            ("In Review", {"build": b, "qa": qa}, ("done", "done", "active", "pending")),
+            ("Human Review", {"build": b, "qa": qa, "review": rv}, ("done", "done", "done", "active")),
+            ("Done", {}, ("done", "done", "done", "done")),
+            # a rebuild after a review bounce is back in Build, whatever the old handoffs say
+            ("In Progress", {"build": b, "qa": qa, "review": hand("review", "build", "bounced", at="04", score=3)},
+             ("active", "pending", "pending", "pending")),
+            # Blocked stops at the step after the newest handoff's author
+            ("Blocked", {}, ("blocked", "pending", "pending", "pending")),
+            ("Blocked", {"build": b}, ("done", "blocked", "pending", "pending")),
+            ("Blocked", {"build": b, "qa": qa}, ("done", "done", "blocked", "pending")),
+            ("Blocked", {"build": b, "qa": qa, "review": hand("review", "human", "blocked", at="05")},
+             ("done", "done", "done", "blocked")),
         ]
         for state, hs, want in cases:
             with self.subTest(state=state, lanes=sorted(hs)):
                 got = dashboard.stages(state, hs)
-                self.assertEqual(tuple(got[l] for l in dashboard.LANES), want)
+                self.assertEqual(tuple(got[l] for l in dashboard.STEPS), want)
 
 
 class Events(unittest.TestCase):
@@ -94,7 +97,7 @@ class Render(unittest.TestCase):
         cards = [{"item_id": "1", "name": "<script>alert(1)</script> Backlog one", "state": "Backlog", "url": "https://x/1"},
                  {"item_id": "2", "name": "Building", "state": "In Progress", "url": "javascript:alert(1)"},
                  {"item_id": "3", "name": "Blocked one", "state": "Blocked", "url": "https://x/3"},
-                 {"item_id": "4", "name": "Merged one", "state": "Dev Testing", "url": "https://x/4"}]
+                 {"item_id": "4", "name": "Merged one", "state": "Done", "url": "https://x/4"}]
         work = {"card": "2", "lane": "build", "event": "start", "t": "2026-01-01T00:00:00+00:00", "summary": "wiring <b>BFF</b>"}
         build = hand("build", "qa", repos=[{"repo": "acme/fe", "pr": 31}, {"repo": "bad repo/x", "pr": 1}])
         return {"cards": cards, "events": [work],
@@ -103,7 +106,7 @@ class Render(unittest.TestCase):
 
     def test_page_content(self):
         out = dashboard.render_html(self.data())
-        for want in ("Backlog · 1", "In Progress · 1", "Blocked · 1", "Merged · 1", "cmdr-build working",
+        for want in ("Backlog · 1", "In Progress · 1", "Blocked · 1", "Done · 1", "cmdr-build working",
                      "https://github.com/acme/fe/pull/31", "stack up", 'http-equiv="refresh"', "step blocked"):
             self.assertIn(want, out)
         self.assertNotIn("bad repo", out)
@@ -116,6 +119,16 @@ class Render(unittest.TestCase):
         self.assertIn("plan revision 2 needs your reply", out)
         d["details"]["3"]["approval"] = {"state": "rejected", "revision": 1, "reason": "x"}
         self.assertIn("revising the plan", dashboard.render_html(d))
+
+    def test_human_review_card_asks_for_the_final_approval_and_shows_the_score(self):
+        rv = hand("review", "human", "approved", at="09", score=5)
+        data = {"cards": [{"item_id": "7", "name": "Ready", "state": "Human Review", "url": "https://x/7"}], "events": [],
+                "details": {"7": {"hs": {"review": rv}, "stack_up": False, "work": None, "approval": None}}}
+        out = dashboard.render_html(data)
+        self.assertIn("Human Review · 1", out)
+        self.assertIn("ready for your final review", out)
+        self.assertIn("review 5/5", out)
+        self.assertIn('class="step active">You', out)
 
     def test_untrusted_text_is_escaped_and_links_are_https_only(self):
         out = dashboard.render_html(self.data())
@@ -134,7 +147,7 @@ class Cli(unittest.TestCase):
         t = tempfile.mkdtemp()
         bin_ = Path(t, "bin"); bin_.mkdir()
         issues = [{"number": 9, "title": "Add FeatureCards", "body": "", "url": "https://github.com/acme/board/issues/9",
-                   "labels": [{"name": "status:in-review"}]},
+                   "labels": [{"name": "status:qa"}]},
                   {"number": 11, "title": "Queued", "body": "", "url": "u", "labels": [{"name": "status:backlog"}]},
                   {"number": 10, "title": "Not ours", "body": "", "url": "u", "labels": [{"name": "bug"}]}]
         body = "🤝 **kc-handoff**\n\n```json\n" + json.dumps(hand("build", "qa", repos=[{"repo": "acme/fe", "pr": 31}])) + "\n```"

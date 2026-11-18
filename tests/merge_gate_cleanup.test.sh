@@ -166,5 +166,18 @@ OUT="$(cd "$T/wtroot/card5" && bash "$PACK/scripts/merge_gate.sh" --pr 7 --expec
 check "gate exit 0 (no --subject/--body-file, no --repo-dir)" [ "$RC" -eq 0 ]
 check "card5 worktree removed"         gone "$T/wtroot/card5"
 
+echo "H. --human-approved skips the keyword/size policy but not the verify commands"
+printf '{"_name":"board","provider":"github","repo":"acme/repo","merge_policy":{"auto_max_lines":400,"human_keywords":["hello"]},"verify_commands":{"acme/repo":"true"}}\n' > "$KIRO_COMMANDER_HOME/configs/board.json"
+echo OPEN > "$GH_STATE/state"; gate --repo acme/repo --repo-dir "$T/repo"
+check "keyword in the diff -> human gate (exit 7)" [ "$RC" -eq 7 ]
+check "did not merge"                  bash -c "! grep -q MERGED '$GH_STATE/state'"
+gate --repo acme/repo --repo-dir "$T/repo" --human-approved
+check "human-approved merges"          [ "$RC" -eq 0 ]
+check "says the policy was skipped"    grep -q "policy is skipped" <<<"$OUT"
+check "merged"                         merged
+printf '{"_name":"board","provider":"github","repo":"acme/repo","merge_policy":{"auto_max_lines":400,"human_keywords":["hello"]},"verify_commands":{"acme/repo":"exit 3"}}\n' > "$KIRO_COMMANDER_HOME/configs/board.json"
+echo OPEN > "$GH_STATE/state"; gate --repo acme/repo --repo-dir "$T/repo" --human-approved
+check "failing verify still blocks"    [ "$RC" -eq 1 ]
+check "did not merge"                  bash -c "! grep -q MERGED '$GH_STATE/state'"
 echo
 if [ "$fails" -eq 0 ]; then echo "PASS"; else echo "FAILED: $fails check(s)"; echo "--- last gate output:"; echo "$OUT"; exit 1; fi

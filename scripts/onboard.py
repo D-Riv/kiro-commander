@@ -42,7 +42,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config_paths as reg  # noqa: E402
-import verify_detect  # noqa: E402
+import verify_detect
+import base_branch  # noqa: E402
 import preflight  # noqa: E402
 
 API_URL = "https://api.monday.com/v2"
@@ -67,12 +68,12 @@ def project_root(start: Path | None = None) -> Path:
 API_VERSION = "2024-10"
 
 DEFAULT_LABELS_MONDAY = {
-    "queue": "Backlog", "in_progress": "In Progress",
-    "in_review": "In Review", "done": "Dev Testing", "blocked": "Blocked",
+    "queue": "Backlog", "in_progress": "In Progress", "qa": "QA",
+    "in_review": "In Review", "human_review": "Human Review", "done": "Done", "blocked": "Blocked",
 }
 DEFAULT_LABELS_GITHUB = {
-    "queue": "status:backlog", "in_progress": "status:in-progress",
-    "in_review": "status:in-review", "done": "status:dev-testing",
+    "queue": "status:backlog", "in_progress": "status:in-progress", "qa": "status:qa",
+    "in_review": "status:in-review", "human_review": "status:human-review", "done": "status:done",
     "blocked": "status:blocked",
 }
 BASE = {
@@ -137,7 +138,7 @@ def _cfg_from_board(board):
         warn.append("no status/color column found — set columns.status by hand")
     else:
         warn.append("make sure the Status column has these labels: Backlog, "
-                    "In Progress, In Review, Blocked, Dev Testing (Monday labels are "
+                    "In Progress, QA, In Review, Human Review, Done, Blocked (Monday labels are "
                     "board-managed; add any that are missing)")
     if not spec:
         warn.append("no long_text/text column found — add a Task Spec column, then rerun")
@@ -331,10 +332,10 @@ def _ensure_github_labels(repo: str, labels: dict) -> list[str]:
     """Create the pipeline status labels in `repo` if missing (idempotent).
     Returns a short per-label report. `gh label create` fails loudly only on real
     errors; an already-existing label is reported as 'exists', not an error."""
-    colors = {"queue": "ededed", "in_progress": "fbca04",
-              "in_review": "0e8a16", "done": "1d76db", "blocked": "d73a4a"}
+    colors = {"queue": "ededed", "in_progress": "fbca04", "qa": "c5def5", "in_review": "0e8a16",
+              "human_review": "5319e7", "done": "1d76db", "blocked": "d73a4a"}
     report = []
-    for key in ("queue", "in_progress", "in_review", "done", "blocked"):
+    for key in ("queue", "in_progress", "qa", "in_review", "human_review", "done", "blocked"):
         name = labels.get(key)
         if not name:
             continue
@@ -345,7 +346,7 @@ def _ensure_github_labels(repo: str, labels: dict) -> list[str]:
     return report
 
 
-def onboard_github(repo, ensure_labels=False):
+def onboard_github(repo, ensure_labels=False, root=None, base="dev"):
     auth_ok = _gh_auth_ok()
     if not repo:
         # infer from the current repo
@@ -365,12 +366,22 @@ def onboard_github(repo, ensure_labels=False):
     if not auth_ok:
         warn.append("gh is not authenticated — run `gh auth login` before the first run")
     info = {"repo": repo}
+    # The base branch is what you asked for (default dev), unless THIS repo has no such branch: then PRs target its
+    # default branch instead of a branch that doesn't exist, and the config says so.
+    local = dict(verify_detect.workspace_repos(root or project_root())).get(repo)
+    cfg["base_branch"] = base
+    if local:
+        cfg["base_branch"], note = base_branch.resolve(local, base)
+        if note:
+            cfg["base_note"] = note
+            warn.append(note)
+    info["base_branch"] = cfg["base_branch"]
     # On write (or interactive confirm), actually create the labels so the user
     # never has to run the four gh commands by hand.
     if ensure_labels and auth_ok:
         info["labels_created"] = _ensure_github_labels(repo, DEFAULT_LABELS_GITHUB)
     elif not ensure_labels:
-        warn.append(f"the four status:* labels will be created in {repo} when you confirm (--write)")
+        warn.append(f"the status:* labels (backlog, in-progress, qa, in-review, human-review, done, blocked) will be created in {repo} when you confirm (--write)")
     return cfg, warn, info
 
 
@@ -487,6 +498,8 @@ def main(argv):
     p.add_argument("--root", help="workspace root (default: detected from the current directory)")
     p.add_argument("--discover", action="store_true",
                    help="print what onboard needs to ask about, as JSON, and change nothing")
+    p.add_argument("--base", default="dev",
+                   help="the branch PRs target (default dev). A repo without it falls back to its default branch, with a note")
     p.add_argument("--no-sync", action="store_true", help="don't move the workspace repos to the base branch")
     p.add_argument("--make-default", action="store_true", help="make this board the workspace default")
     p.add_argument("--detect-verify", action="store_true",
@@ -504,6 +517,7 @@ def main(argv):
             "repos": [{"slug": slug, "path": str(path),
                        "branch": preflight.out(path, "branch", "--show-current")}
                       for slug, path in verify_detect.workspace_repos(root)],
+            "bases": base_branch.workspace(root, "dev"),  # per repo: the branch PRs would target, with a note when it isn't dev
             "preflight": preflight.preflight(root, None, check=True, purpose="onboard"),
         }, indent=2))
         return
@@ -532,7 +546,7 @@ def main(argv):
     if args.provider == "monday":
         cfg, warn, info = onboard_monday(args.board, args.search)
     else:
-        cfg, warn, info = onboard_github(args.repo, ensure_labels=args.write)
+        cfg, warn, info = onboard_github(args.repo, ensure_labels=args.write, root=root, base=args.base)
 
     print("── onboard plan ──")
     for k, v in info.items():

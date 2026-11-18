@@ -15,27 +15,25 @@ board are untouched, so this coexists with your existing workflow fields.
 
 ## Status values (the pipeline's lane model)
 
-This board has **four** Status labels. The pipeline maps its lanes onto them — it does
-not need extra columns:
-
+This board has **seven** Status labels (add any that are missing). The pipeline maps its lanes onto them:
 ```
-Backlog ──► In Progress ──► In Review ──► Dev Testing
-              │  ▲ approval gate waits here (comment "approved")
-              └──┘ a blocked card stays here with a 🛑 comment
+Backlog ─► In Progress ─► QA ─► In Review ─► Human Review ─► Done          Blocked = parked for a person
+            │  ▲ the plan's approval gate waits here (comment "approved")
+            └──┘ a rebuild (QA failed it, Review scored it below 5, or you rejected it) comes back here
 ```
-
 | Monday label | Pipeline meaning |
 |---|---|
 | **Backlog** | the queue — the commander pulls from here; `cmdr-collect` files new cards here. |
-| **In Progress** | the Build lane owns it. The multi-tenant-component playbook's **approval gate** also parks here (see below), and a **blocked** card stays here with a `🛑 Blocked` comment. |
-| **In Review** | the QA and Review lanes own it. |
-| **Dev Testing** | terminal: the PR is merged to `dev`. Invariant: a card here has its code on `dev`, with the PR link in its comments. |
-
-Set the exact label text in `config.json → labels` (already wired to these four).
-
+| **In Progress** | the Build lane owns it, including rebuilds. The multi-tenant-component playbook's **plan approval gate** also parks here (see below). |
+| **QA** | the QA lane retests the whole flow on an isolated stack. |
+| **In Review** | the Review lane scores it 1-5. Below 5 sends it back to In Progress; a 5 with nothing to fix moves it on. |
+| **Human Review** | waiting for **you**: reply `approved` (the Review lane merges, Strapi → BFF → Frontend) or `not approved: <reason>`. |
+| **Done** | terminal: every PR is merged to its base branch, with the PR links in the card's comments. |
+| **Blocked** | parked for a person (stopped after four builds, a failed merge, a missing secret...), with a comment saying why. |
+Set the exact label text in `config.json → labels` (already wired to these; `done` was named "Dev Testing" in older configs, which still work).
 ### The approval gate — a comment, not a column
 
-The multi-tenant-component playbook has ONE human stop. With only four labels there is no
+The multi-tenant-component playbook's first human stop is the plan. There is no
 "Needs Approval" column, so the gate works on the card's **update feed** instead:
 
 1. The playbook posts its plan, proposed Strapi schema and GraphQL contract as a card
@@ -82,4 +80,4 @@ frontend".
 The loop pulls it, the playbook discovers what already exists and posts its plan +
 proposed schema, and parks in `In Progress`; you approve; it builds a branch per
 changed repo, QAs the live flow, reviews, and opens one draft PR per changed repo,
-ending at `Dev Testing` with the links commented back.
+ending at `Done` with the links commented back.

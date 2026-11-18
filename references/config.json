@@ -9,8 +9,10 @@
     "labels": {
       "queue": "status:backlog",
       "in_progress": "status:in-progress",
+      "qa": "status:qa",
       "in_review": "status:in-review",
-      "done": "status:dev-testing",
+      "human_review": "status:human-review",
+      "done": "status:done",
       "blocked": "status:blocked"
     },
     "spec_marker": "<!-- spec -->"
@@ -25,7 +27,9 @@
     "_comment": "Monday Status labels. onboard auto-detects these; GitHub uses the labels block in _github_example instead.",
     "queue": "",
     "in_progress": "",
+    "qa": "",
     "in_review": "",
+    "human_review": "",
     "done": "",
     "blocked": ""
   },

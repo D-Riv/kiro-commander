@@ -47,24 +47,24 @@ boards: <config names>
 ┌─ In Progress [n] ────────────────────────────────────────────────────────────┐
 │ 🔨 #8  <title>                                                               │   ← one row per in-flight card
 └──────────────────────────────────────────────────────────────────────────────┘
-┌─ In Review   [n] …                                                           ✏️
+┌─ QA          [n] …                                                           🧪
+┌─ In Review   [n] …                                                           🔍
+┌─ Human Review [n] …                                                          👤   ← waiting for YOU️
 ┌─ Blocked     [n] …                                                           │   ← leading glyph = reason tag
-┌─ Dev Testing [n] ────────────────────────────────────────────────────────────┐
-│ #3 #2   (merged, collapsed)                                                  │   ← Dev Testing collapses too
+┌─ Done        [n] ────────────────────────────────────────────────────────────┐
+│ #3 #2   (merged, collapsed)                                                  │   ← Done collapses too
 └──────────────────────────────────────────────────────────────────────────────┘
 
-▎Workers  (from board state)                     ← cards sitting in In Progress / In Review
+▎Workers  (from board state)                     ← cards sitting in In Progress / QA / In Review
 ▎Block reasons                                   ← grouped by reason emoji, counts, issue ids
 ▎Health                                          ← queue / in-flight / blocked / done counts
 ```
 
 ## Lanes
 
-The five board states, left to right: **Backlog · In Progress · In Review · Blocked ·
-Dev Testing**. Backlog and Dev Testing collapse to a line of card numbers; the three
-middle lanes list each card with a glyph (`🔨` building, `✏️` reviewing, a reason
-emoji when blocked).
-
+The seven board states, left to right: **Backlog · In Progress · QA · In Review · Human Review · Blocked ·
+Done**. Backlog and Done collapse to a line of card numbers; the middle lanes list each card with a glyph
+(`🔨` building, `🧪` testing, `🔍` reviewing, `👤` waiting for you, a reason emoji when blocked).
 ## Reason tags (Blocked)
 
 The Blocked glyph comes from the newest comment on the card. The vocabulary:
@@ -87,5 +87,5 @@ super-board read a dispatcher-written run manifest for its Workers/Recent sectio
 This port has no such log: the orchestrator drives the lanes with kiro-cli's
 `subagent` tool, and the live view of that work is the **terminal** (kiro-cli streams
 each subagent inline). So `status` derives "in flight" from the board itself — any
-card in **In Progress** or **In Review** is a lane currently working — and the Health
+card in **In Progress**, **QA** or **In Review** is a lane currently working — and the Health
 line summarizes the lane counts. Re-run `status` any time for a fresh snapshot.

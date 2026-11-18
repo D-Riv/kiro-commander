@@ -13,6 +13,7 @@ from pathlib import Path
 PACK = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PACK / "scripts"))
 import approval  # noqa: E402
+import handoff  # noqa: E402
 
 PLAN = "<!-- kc-plan rev=1 -->\n# Plan\nReply `approved` to proceed, or `not approved: <reason>`."
 OLD_PLAN = "APPROVAL NEEDED — reply 'approved' to proceed.\nPLAN ..."
@@ -59,6 +60,42 @@ class Decide(unittest.TestCase):
         self.assertNotIn("revision cap", approval.decide(u(PLAN, "not approved: a"))["reason"])
 
 
+def final_gate(score=5):
+    p = {"v": 1, "item_id": "1", "from": "review", "to": "human", "summary": "clean", "result": "approved", "score": score}
+    return handoff.render(p)
+
+
+def bounce():
+    return handoff.render({"v": 1, "item_id": "1", "from": "review", "to": "build", "summary": "fix", "result": "bounced",
+                           "score": 3, "findings": [{"severity": "must", "file": "a:1", "issue": "x"}]})
+
+
+class FinalGate(unittest.TestCase):
+    """The human's last word after a 5/5 review."""
+    def test_cases(self):
+        cases = [
+            ("handoff text must not approve itself", u(final_gate()), "pending"),
+            ("approved", u(final_gate(), "approved"), "approved"),
+            ("not approved with a reason", u(final_gate(), "not approved: hero text is wrong"), "rejected"),
+            ("a plan-stage approval does not count", u(PLAN, "approved", final_gate()), "pending"),
+            ("a bounce is not the gate", u(bounce(), "approved"), "pending"),
+            ("rework, new 5/5, old approval does not carry over", u(final_gate(), "approved", bounce(), final_gate()), "pending"),
+            ("rejection then a new 5/5 then approval", u(final_gate(), "not approved: x", bounce(), final_gate(), "approved"), "approved"),
+        ]
+        for name, updates, want in cases:
+            with self.subTest(name):
+                self.assertEqual(approval.decide(updates, "final")["state"], want)
+
+    def test_reason_and_no_plan_cap(self):
+        v = approval.decide(u(final_gate(), "not approved: use a darker blue"), "final")
+        self.assertEqual(v["reason"], "use a darker blue")
+        ups = u(final_gate(), "not approved: a", final_gate(), "not approved: b", final_gate(), "not approved: c")
+        self.assertNotIn("revision cap", approval.decide(ups, "final")["reason"])
+
+    def test_plan_gate_is_unaffected_by_review_handoffs(self):
+        self.assertEqual(approval.decide(u(PLAN, final_gate(), "approved"))["state"], "approved")
+
+
 class Wait(unittest.TestCase):
     def run_wait(self, script, timeout=100, interval=20):
         calls, now = [], [0.0]
@@ -81,6 +118,25 @@ class Wait(unittest.TestCase):
         v, calls = self.run_wait([u(PLAN)], timeout=50, interval=20)
         self.assertEqual(v["state"], "pending")
         self.assertEqual(calls[-1], 50.0)  # last sleep is clipped to the deadline
+
+
+class CliFinal(unittest.TestCase):
+    def test_gate_flag_through_board_py(self):
+        t = tempfile.mkdtemp()
+        b = Path(t, "bin"); b.mkdir()
+        (b / "gh").write_text('#!/usr/bin/env python3\nimport json,os\n'
+                              'print(json.dumps({"number":1,"title":"t","body":"","labels":[],"url":"u","comments":json.loads(os.environ["KC_C"])}))\n')
+        (b / "gh").chmod(0o755)
+        cfg = Path(t, "c.json"); cfg.write_text(json.dumps({"provider": "github", "repo": "a/b", "labels": {}}))
+        def run(*bodies, gate="final"):
+            env = dict(os.environ, PATH=f"{b}:{os.environ['PATH']}",
+                       KC_C=json.dumps([{"body": x, "createdAt": f"2026-01-01T00:00:0{i}Z"} for i, x in enumerate(bodies)]))
+            return subprocess.run([sys.executable, str(PACK / "scripts/approval.py"), "--config", str(cfg), "wait", "1",
+                                   "--gate", gate, "--timeout", "0"], capture_output=True, text=True, env=env)
+        for bodies, code in (((final_gate(), "approved"), 0), ((final_gate(), "not approved: r"), 4), ((final_gate(),), 5)):
+            r = run(*bodies)
+            self.assertEqual(r.returncode, code, r.stdout + r.stderr)
+        self.assertEqual(run(PLAN, "approved", gate="plan").returncode, 0)
 
 
 class Cli(unittest.TestCase):

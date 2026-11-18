@@ -27,9 +27,10 @@ from config_paths import ROOT  # noqa: E402
 
 RUNS, OUT_DIR = ROOT / "runs", ROOT / "dashboard"
 LANES = ("build", "qa", "review")
-COLUMNS = (("Backlog", "Backlog"), ("In Progress", "In Progress"), ("In Review", "In Review"),
-           ("Blocked", "Blocked"), ("Dev Testing", "Merged"))
-INFLIGHT = ("In Progress", "In Review", "Blocked")
+STEPS = LANES + ("you",)  # the stepper shows the three agents, then you (final approval)
+STEP_LABEL = {"build": "Build", "qa": "QA", "review": "Review", "you": "You"}
+COLUMNS = tuple((k, k) for k in ("Backlog", "In Progress", "QA", "In Review", "Human Review", "Blocked", "Done"))
+INFLIGHT = ("In Progress", "QA", "In Review", "Human Review", "Blocked")
 IDLE_EXIT_S = 15 * 60
 
 
@@ -78,28 +79,21 @@ def working_lane(events: list[dict], card: str) -> dict | None:
 
 # ── stage logic (pure) ──────────────────────────────────────────────────────
 def stages(state: str, hs: dict) -> dict:
-    """lane -> done | active | pending | blocked, from board state and the newest handoff per lane."""
-    if state == "Dev Testing":
-        return {l: "done" for l in LANES}
-    st = {l: "pending" for l in LANES}
-    if state == "Backlog":
+    """step -> done | active | pending | blocked. The board state says where the card is (each lane sets it);
+    for Blocked, the newest handoff says which step it stopped at."""
+    st = {l: "pending" for l in STEPS}
+    at = {"Backlog": None, "In Progress": 0, "QA": 1, "In Review": 2, "Human Review": 3, "Done": 4}
+    if state == "Blocked":
+        newest = max(hs.values(), key=lambda h: h.get("at", ""), default=None)
+        idx = ({"build": 1, "qa": 2, "review": 3}.get(newest["from"], 0) if newest else 0)
+    else:
+        idx = at.get(state)
+    if idx is None:
         return st
-    if state == "Blocked" and not hs:
-        st["build"] = "blocked"
-        return st
-    newest = max(hs.values(), key=lambda h: h.get("at", ""), default=None)
-    review_stop = newest and newest.get("from") == "review" and newest.get("result") in ("human-gated", "blocked")
-    qa = hs.get("qa")
-    qa_pass = qa and qa.get("result") == "pass" and qa.get("at", "") >= hs.get("build", {}).get("at", "")
-    if state == "In Progress" and not review_stop:
-        st["build"] = "active"
-        return st
-    st["build"] = "done"
-    st["qa"] = "done" if (qa_pass or review_stop) else "active"
-    if st["qa"] == "done":
-        st["review"] = "active"
-    if state == "Blocked" or review_stop:
-        st[next((l for l in LANES if st[l] == "active"), "review")] = "blocked"
+    for i, step in enumerate(STEPS):
+        st[step] = "done" if i < idx else "pending"
+    if idx < len(STEPS):
+        st[STEPS[idx]] = "blocked" if state == "Blocked" else "active"
     return st
 
 
@@ -146,7 +140,7 @@ CSS = """:root{--bg:#f6f7f9;--card:#fff;--fg:#1d2330;--mut:#6b7385;--line:#dde1e
 *{box-sizing:border-box}body{margin:0;font:14px/1.4 -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--fg)}
 header{padding:14px 20px;display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--line)}
 h1{font-size:16px;margin:0}.mut{color:var(--mut);font-size:12px}
-main{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;padding:16px 20px}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;padding:16px 20px}
 .col h2{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:0 0 8px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px}
 .card.small{padding:6px 10px}.card a{color:inherit}.title{font-weight:600;word-break:break-word}
@@ -188,8 +182,8 @@ def render_html(data: dict, now: datetime.datetime | None = None, live: bool = T
                 continue
             st, work = stages(key, d["hs"]), d["work"]
             steps = "".join(
-                f'<div class="step {st[l]}{" working" if work and work["lane"] == l else ""}">{l.title() if l != "qa" else "QA"}</div>'
-                for l in LANES)
+                f'<div class="step {st[l]}{" working" if work and work["lane"] == l else ""}">{STEP_LABEL[l]}</div>'
+                for l in STEPS)
             ap = d.get("approval")
             if work:
                 who = f'<span class="dot"></span>cmdr-{esc(work["lane"])} working · {_ago(work["t"], now)}'
@@ -199,13 +193,17 @@ def render_html(data: dict, now: datetime.datetime | None = None, live: bool = T
                 who = (f'<span class="ask">👉 plan revision {ap["revision"]} needs your reply on the issue: '
                        f'<code>approved</code> or <code>not approved: why</code></span>' if ap["state"] == "pending"
                        else '<span class="mut">revising the plan after your feedback</span>')
+            elif key == "Human Review":
+                who = '<span class="ask">👉 ready for your final review: reply <code>approved</code> on the issue to merge, or <code>not approved: why</code></span>'
             elif key == "Blocked":
                 who = '<span class="bad">blocked</span>'
             else:
                 who = '<span class="mut">waiting for an agent</span>'
             newest = max(d["hs"].values(), key=lambda h: h.get("at", ""), default={})
             last = f'<div class="mut">last handoff {esc(newest["from"])}→{esc(newest.get("to", ""))}: {esc(str(newest.get("summary", ""))[:160])}</div>' if newest else ""
-            chips = "".join(f'<a href="{esc(u)}">{esc(n)}</a>' for n, u in pr_links(d["hs"]))
+            score = (d["hs"].get("review") or {}).get("score")
+            chips = (f'<span class="mut">review {int(score)}/5</span>' if isinstance(score, int) else "")
+            chips += "".join(f'<a href="{esc(u)}">{esc(n)}</a>' for n, u in pr_links(d["hs"]))
             chips += '<span class="mut">stack up</span>' if d["stack_up"] else ""
             body.append(f'<div class="card"><div class="title">{head}</div><div class="steps">{steps}</div>'
                         f'<div class="who">{who}</div>{last}<div class="chips">{chips}</div></div>')

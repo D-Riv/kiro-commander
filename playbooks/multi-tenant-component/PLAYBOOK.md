@@ -53,7 +53,9 @@ source: <storybook story/docs url | component folder | name>
 
 A story URL `tenants-advisors-plus-…` means `aplus`; `tenants-primax-…` means `primax`.
 All repos are siblings under `<ws>`: `storybook-app`, `strapi-mt-be-app`,
-`bff-api-layer`, and the frontend(s). Base branch: `dev`.
+`bff-api-layer`, and the frontend(s). **Base branch: `dev`, or the repo's default branch (`main`) where a repo has
+no `dev`.** Resolve it per repo with `python3 ~/.kiro/skills/kiro-commander/scripts/base_branch.py <repo-dir>`; wherever
+this playbook says `dev` or `origin/dev` it means that repo's base branch (`<base>`).
 
 ## Non-negotiables
 
@@ -275,16 +277,19 @@ collected by `npm run test` (Vitest's default glob), and any `.ts` importing the
 
 ### 6. Draft PRs and hand-off
 
-One **draft** PR per changed repo into `dev`. Title `<type>(<scope>): <summary>`
-(`feat`, `fix`, `refactor`), under 70 characters. Body follows the `to-pr` skill
-(Summary, What Changed, How to Test, Affected Files, Related PRs, Checklist).
+One **draft** PR per changed repo into that repo's base branch. Title `<type>(<scope>): <summary>`
+(`feat`, `fix`, `refactor`), under 70 characters. The body is the owner's `/to-pr` template, exactly
+(`references/pr-template.md`: Summary, What Changed, How to Test, Affected Files / Areas, Related, Checklist), and the
+branch ends in `-dr`. `scripts/pr_lint.py` must pass before `gh pr create --draft`, and Review re-runs it.
 Reference the card (`Refs <card url>`; use `Closes #<n>` only when the card is an
 issue in that same repo). Cross-link the sibling PRs and state the merge order:
 **Strapi → BFF → Frontend**. Say what was verified and what was not. Don't tick
 "Functionality behaves as described" without a live round trip. Then write the build → qa
 handoff (`scripts/handoff.py`, cmdr-build step 8): one `repos` entry per changed repo with its
 worktree, branch and PR, the gate results from §3, and `tenant`. QA builds its stack from it.
-Then `board.py set-status <item_id> "In Review"`.
+Then `board.py set-status <item_id> "QA"`. The card then runs QA → Review; Review scores it 1-5 and anything below 5
+comes back to you as findings (cmdr-build "rebuild"), then QA retests and Review scores again. At 5/5 a person gives
+the final approval and the Review lane merges, in order Strapi → BFF → Frontend.
 
 ## Review checklist (cmdr-review applies this to every card on this playbook)
 
@@ -296,6 +301,9 @@ Then `board.py set-status <item_id> "In Review"`.
 - [ ] Frontend (each tenant): all 9 wiring points, thin adapter plus test where there is logic, exact version pin, `package-lock.json` diff limited to the UI library
 - [ ] No file over 200 lines, no `any`, barrels updated, no logic added in the frontend
 - [ ] Gates run in every repo; lint reported honestly; `/self-review` done; PRs draft, cross-linked, merge order stated
+- [ ] Each PR follows the `/to-pr` template (`pr_lint.py` clean), its branch ends in `-dr`, and it targets that repo's base branch
+- [ ] QA evidence: screenshots for every UI criterion at desktop and mobile, no secret visible; the spec asserts each criterion
+- [ ] The result matches the approved plan (content types, dynamic zones, schema, contract), or the handoff says why not
 
 ## Gotchas that still bite
 

@@ -85,7 +85,7 @@ so they are deterministic, not improvised.
 
 | Verb | Runs | What it does |
 |---|---|---|
-| `kiro-commander onboard` | you drive `scripts/onboard.py` in chat (see **Onboard** below) | workspace setup: checks tools and `gh` login, moves the workspace repos to the base branch, creates the board's status labels, writes a reusable `configs/<name>.json`, binds the workspace, and detects every repo's `verify_commands`. **You ask the user; the script does the work.** |
+| `kiro-commander onboard` | you drive `scripts/onboard.py` in chat (see **Onboard** below) | workspace setup: checks tools and `gh` login, moves the workspace repos to the base branch, creates the board's status labels (backlog, in-progress, qa, in-review, human-review, done, blocked), writes a reusable `configs/<name>.json`, binds the workspace, and detects every repo's `verify_commands`. **You ask the user; the script does the work.** |
 | `kiro-commander status` | `python3 scripts/status.py` | read-only snapshot: the 80-col Kanban (every card by lane), the Workers section (cards in flight), Block reasons, and a Health line. ALWAYS run the script and **print its stdout verbatim inside a single fenced code block** — do not summarize, re-align, or collapse lanes; the fixed-width template is deliberate. If it exits with the onboard nudge, the pack is an un-onboarded stub: relay that and stop. Pass `--config-name <name>` only when the workspace binds many boards and you want just one. |
 | `kiro-commander run [--low\|--high] [--model <m>]` | `python3 scripts/preflight.py --for run`, then the drain loop (`references/run.md`) | stop if preflight exits 1 (relay its ❌ lines); else pull the next queue card, route it Build → QA → Review, merge when green, repeat until the queue drains. After the first dispatch run `python3 scripts/dashboard.py start` (opens the live page); run `dashboard.py stop` when the queue drains. Resumable — state lives on the board. |
 | `kiro-commander add <storybook url \| Name> [--tenant …]` | `scripts/intake.py`, following `skills/cmdr-intake/SKILL.md` | turns a Storybook URL into a ready `multi-tenant-component` card: resolves the real component and tenant from `storybook-app`, reads it, drafts the spec + acceptance criteria, files it on your yes. Never starts a run. |
@@ -120,7 +120,10 @@ a terminal. Drive it like this, and keep every question in ONE short numbered me
       guess a recommendation here: recommend one only if the user already named it.
       Monday: a board name to search; run `onboard.py --provider monday --search "<text>"`
       and let them pick an id.
-   4. OK to move these repos to the base branch and fast-forward them? List exactly what
+   4. Base branch for PRs: default `dev`. Show `bases` from the discovery JSON: any repo whose `note` is non-empty has
+      no `dev`, so its PRs will target its default branch (e.g. `main`); say so per repo so nothing is a surprise, and
+      offer another name if they use one (`--base <name>`).
+   5. OK to move these repos to the base branch and fast-forward them? List exactly what
       preflight would do. Repos with uncommitted work are never touched.
    **If they chose to continue anyway, or preflight reported any other warning, end that message with a
    warning block as its LAST lines.** Warnings above a list of questions get skipped, so repeat them at the bottom:
@@ -130,7 +133,7 @@ a terminal. Drive it like this, and keep every question in ONE short numbered me
    Name each missing item, what it stops (which repos or lanes), and the one-line fix.
 4. **Dry run.** `python3 scripts/onboard.py --root <root> --provider github --repo <owner/name>`
    (or `--provider monday --board <id>`). Show the plan and the detected verify commands.
-5. **On "yes":** the same command plus `--write` (add `--no-sync` if they declined step 3.4;
+5. **On "yes":** the same command plus `--write` (add `--base <name>` if they chose a base other than `dev`; add `--no-sync` if they declined step 3.5;
    `--make-default` only when adding a second board they want as default). Then relay: labels
    created, config path, verify commands written, and the next step (file a card with the
    `status:backlog` label and a spec body, then `run`). **Close with the same ⚠️ warning block
@@ -162,30 +165,28 @@ the orchestrator's context fills with one card's detail and the drain stalls.
 
 ## The drain loop (`run`)
 
-Read `references/run.md` for the full lane lifecycles. In summary, each cycle:
+Read `references/run.md` for the full cycle, the loop cap and the two human gates. In summary:
 
-1. **Pull** the next card: `python3 scripts/board.py list-ready`. This AGGREGATES
-   across every board the workspace binds; each card carries a `config` field naming
-   its source board. Empty → report "queue empty" and stop cleanly (not an error).
-   Carry each card's `config` through its lanes: the single-card verbs
-   (`get-card`/`comment`/`set-status`/`check-approval`) need `--config-name <that
-   config>` when the workspace binds more than one board.
-2. **Grade + route** the card: pipe the queue JSON straight in —
-   `python3 scripts/board.py list-ready | python3 scripts/router.py` grades it
-   easy/medium/hard (router.py reads card JSON on stdin/argv, never a hand-written
-   description). The run flag + grade pick the `model` for the lane subagents
-   (`references/run.md` → "Models"). If the card names a playbook, note it for Build.
-3. **Build lane** (`skills/cmdr-build`): a subagent takes the card into its own
-   worktree off the base branch, makes the smallest safe change (loading the playbook
-   if named), opens a **draft PR**, moves the card Ready → QA. Never merges.
-4. **QA lane** (`skills/cmdr-qa`): a subagent gathers evidence, writes/runs the
-   committed Playwright spec, screenshots per AC. Pass → Review; Fail → bounce the
-   card back to Ready with the failure.
-5. **Review lane** (`skills/cmdr-review`): a subagent forms its own hypotheses,
-   checks each finding at file:line, runs the adversarial truth-check on non-trivial
-   diffs, and — only when clean — merges through `scripts/merge_gate.sh` pinned to
-   the reviewed SHA. Money/auth/schema cards stop at a human gate.
-6. On merge: move the card Review → Done, comment the PR link(s) back to Monday.
+**A card's path:** Backlog → In Progress (Build) → QA → In Review (Review scores it 1-5) → Human Review (you give the
+final approval) → Done. Anything below a 5 goes back to In Progress: Build fixes, QA retests, Review scores again,
+until it is a 5 with nothing left to fix. Only then does a person see it. After the person replies `approved`, the
+Review lane merges (Strapi → BFF → Frontend). After four builds without a 5, the card parks as Blocked.
+
+Each cycle finishes what is in flight before starting new work (`board.py list-all`, one card at a time, in the order
+Human Review → In Review → QA → In Progress → Backlog):
+1. **Human Review**: `approval.py check <id> --gate final`. `approved` → Review lane in **merge** mode. `not approved:
+   <reason>` → back to Build with the reason. Pending → say so once and wait up to 30 minutes, then carry on.
+2. **In Review** → Review lane in **review** mode. **QA** → QA lane. **In Progress** → Build lane (first pass after the
+   plan approval, a resume, or a rebuild with the findings), or wait for the plan approval.
+3. **Backlog** → `python3 scripts/board.py list-ready | python3 scripts/router.py` grades it easy/medium/hard (never a
+   hand-written description); the run flag + grade pick the `model` (`references/run.md` → "Model ladder").
+Carry each card's `config` through its lanes: the single-card verbs (`get-card`/`comment`/`set-status`/`check-approval`)
+need `--config-name <that config>` when the workspace binds more than one board.
+
+The lanes: **Build** (`skills/cmdr-build`) works in its own worktree off each repo's base branch, opens draft PRs in the
+owner's `/to-pr` format, and moves the card to QA. **QA** (`skills/cmdr-qa`) runs the isolated stack, writes and runs the
+committed Playwright spec, screenshots per AC, then In Review or back to In Progress. **Review** (`skills/cmdr-review`)
+follows the owner's `/self-review` plus the pipeline's extra checks, scores 1-5, and never merges without the person.
 
 Report cadence (ported): one message at start, one per card completion, one final
 summary. A quiet cycle is a successful cycle — never "nothing new".

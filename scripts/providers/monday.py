@@ -184,8 +184,11 @@ def _state_for(status_text: str, cfg: dict) -> str:
     table = {
         (labels.get("queue") or "Backlog").strip().lower(): "Backlog",
         (labels.get("in_progress") or "In Progress").strip().lower(): "In Progress",
+        (labels.get("qa") or "QA").strip().lower(): "QA",
         (labels.get("in_review") or "In Review").strip().lower(): "In Review",
-        (labels.get("done") or "Dev Testing").strip().lower(): "Dev Testing",
+        (labels.get("human_review") or "Human Review").strip().lower(): "Human Review",
+        (labels.get("done") or "Done").strip().lower(): "Done",
+        "dev testing": "Done",  # the old name of Done
     }
     return table.get(s, "Backlog")
 

@@ -45,20 +45,18 @@ except Exception:
 SCRIPTS_DIR = Path(__file__).resolve().parent
 BOARD = SCRIPTS_DIR / "board.py"
 
-# Board lanes, left to right. Backlog and Dev Testing collapse to a line of numbers.
+# Board lanes, left to right. Backlog and Done collapse to a line of numbers.
 BOARD_ORDER: tuple[str, ...] = (
-    "Backlog", "In Progress", "In Review", "Blocked", "Dev Testing",
+    "Backlog", "In Progress", "QA", "In Review", "Human Review", "Blocked", "Done",
 )
 COLLAPSED_TAIL = {
     "Backlog": "(queued, collapsed)",
-    "Dev Testing": "(merged, collapsed)",
+    "Done": "(merged, collapsed)",
 }
-# Which lanes count as "a worker is on this card right now".
-INFLIGHT_STATES = ("In Progress", "In Review")
-LANE_GLYPH = {"In Progress": "🔨", "In Review": "✏️"}
-LANE_ROLE = {"In Progress": "Builder ", "In Review": "Reviewer"}
-
-
+# Which lanes count as "a worker is on this card right now". Human Review is waiting on YOU, not a worker.
+INFLIGHT_STATES = ("In Progress", "QA", "In Review")
+LANE_GLYPH = {"In Progress": "🔨", "QA": "🧪", "In Review": "🔍", "Human Review": "👤"}
+LANE_ROLE = {"In Progress": "Builder ", "QA": "Tester  ", "In Review": "Reviewer"}
 # ───────────────────────────── pure render helpers ─────────────────────────────
 # Control chars from board-controlled titles could redraw the frame — strip them.
 _CTRL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
@@ -241,7 +239,7 @@ def main(argv: list[str]) -> int:
     print()
     print("▎Workers  (from board state)")
     if not inflight:
-        print("   (idle — no card in In Progress or In Review)")
+        print("   (idle — no card in In Progress, QA or In Review)")
     else:
         for state, c in inflight:
             print(f"   {LANE_GLYPH[state]} {LANE_ROLE[state]}  #{_card_number(c)}  {state}  ·  {_card_title(c)}")
@@ -268,9 +266,10 @@ def main(argv: list[str]) -> int:
     ready = counts["Backlog"]
     active = len(inflight)
     blocked = counts["Blocked"]
-    done = counts["Dev Testing"]
+    done = counts["Done"]
+    waiting = counts["Human Review"]
     state = "idle" if active == 0 else f"{active} in flight"
-    print(f"   queue: {ready} ready    in flight: {active}    blocked: {blocked}    done: {done}    ({state})")
+    print(f"   queue: {ready} ready    in flight: {active}    awaiting you: {waiting}    blocked: {blocked}    done: {done}    ({state})")
     print("   note: `run` streams each lane live in the terminal; re-run status for a fresh snapshot.")
 
     return 0

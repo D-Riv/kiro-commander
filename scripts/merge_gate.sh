@@ -12,7 +12,10 @@
 # Usage:
 #   merge_gate.sh --pr <N> --expect-head <sha> [--subject "<title>"] [--body-file <path>]
 #                 [--repo <owner/name>] [--repo-dir <PR worktree or checkout>]
-#                 [--config-name <name> | --config <path>]
+#                 [--config-name <name> | --config <path>] [--human-approved]
+#
+# --human-approved: a person gave the final approval on the card (after the Review lane scored it 5/5),
+#   so the size cap and keyword human-gate are skipped. The head pin and verify_commands still apply.
 #
 # Config: the card's board config from the registry (~/.kiro/kiro-commander/configs/),
 #   picked by --config-name (the card's `config` field), else --config <path>, else the
@@ -29,7 +32,7 @@ set -euo pipefail
 
 PACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-PR="" EXPECT_HEAD="" SUBJECT="" BODY_FILE="" REPO="" REPO_DIR="" CONFIG_NAME="" CONFIG=""
+PR="" EXPECT_HEAD="" SUBJECT="" BODY_FILE="" REPO="" REPO_DIR="" CONFIG_NAME="" CONFIG="" HUMAN_OK=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --pr) PR="$2"; shift 2 ;;
@@ -40,6 +43,7 @@ while [[ $# -gt 0 ]]; do
     --repo-dir) REPO_DIR="$2"; shift 2 ;;
     --config-name) CONFIG_NAME="$2"; shift 2 ;;
     --config) CONFIG="$2"; shift 2 ;;
+    --human-approved) HUMAN_OK=1; shift ;;
     *) echo "merge_gate: unknown arg $1" >&2; exit 2 ;;
   esac
 done
@@ -85,23 +89,26 @@ if [[ "$actual_head" != "$EXPECT_HEAD" ]]; then
   exit 6
 fi
 
-# 2. Human-gate policy: size + keywords (money/auth/schema).
-auto_max="$(cfg "print(d.get('merge_policy',{}).get('auto_max_lines',400))")"
-changed="$(gh pr view "$PR" ${repo_arg[@]+"${repo_arg[@]}"} --json additions,deletions -q '.additions + .deletions')"
-if (( changed > auto_max )); then
-  echo "human-gate: PR #$PR is $changed changed lines (> $auto_max) — please review and merge yourself" >&2
-  exit 7
-fi
-kw=()
-while IFS= read -r k; do kw+=("$k"); done < <(cfg "[print(k) for k in d.get('merge_policy',{}).get('human_keywords',['money','auth','schema','migration','payment'])]")
-diff_body="$(gh pr diff "$PR" ${repo_arg[@]+"${repo_arg[@]}"} 2>/dev/null || true)"
-for k in ${kw[@]+"${kw[@]}"}; do
-  if grep -qiE "$k" <<<"$diff_body"; then
-    echo "human-gate: PR #$PR diff matches policy keyword '$k' — a person merges this one" >&2
+# 2. Human-gate policy: size + keywords (money/auth/schema). Skipped when a person already approved on the card.
+if [[ -n "$HUMAN_OK" ]]; then
+  echo "merge_gate: human approval recorded on the card, so the size and keyword policy is skipped for PR #$PR"
+else
+  auto_max="$(cfg "print(d.get('merge_policy',{}).get('auto_max_lines',400))")"
+  changed="$(gh pr view "$PR" ${repo_arg[@]+"${repo_arg[@]}"} --json additions,deletions -q '.additions + .deletions')"
+  if (( changed > auto_max )); then
+    echo "human-gate: PR #$PR is $changed changed lines (> $auto_max) — please review and merge yourself" >&2
     exit 7
   fi
-done
-
+  kw=()
+  while IFS= read -r k; do kw+=("$k"); done < <(cfg "[print(k) for k in d.get('merge_policy',{}).get('human_keywords',['money','auth','schema','migration','payment'])]")
+  diff_body="$(gh pr diff "$PR" ${repo_arg[@]+"${repo_arg[@]}"} 2>/dev/null || true)"
+  for k in ${kw[@]+"${kw[@]}"}; do
+    if grep -qiE "$k" <<<"$diff_body"; then
+      echo "human-gate: PR #$PR diff matches policy keyword '$k' — a person merges this one" >&2
+      exit 7
+    fi
+  done
+fi
 # 3. verify_commands for this repo, run in the PR worktree. None configured → a person merges.
 verify="$(python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get('verify_commands',{}).get(sys.argv[2],''))" "$CONFIG" "$owner_repo")"
 if [[ -z "$verify" ]]; then

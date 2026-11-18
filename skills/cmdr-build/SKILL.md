@@ -22,7 +22,9 @@ never touch another card, never move a card to Done.
 - `item_id` — the card id.
 - `card` JSON (from `board.py get-card`): name, spec field, acceptance criteria, and a
   `config` field naming the board this card lives on.
-- `base_branch` — the branch to cut from (default `dev` here; never assume `main`).
+- `base_branch` — the card board's base branch. **Each repo has its own:** for every repo you touch run
+  `python3 ~/.kiro/skills/kiro-commander/scripts/base_branch.py <repo-dir>` (it prints `dev`, or the repo's default
+  branch such as `main` when it has no `dev`, and says why on stderr). Cut from it, and open the PR into it.
 - `model` — already selected by the router; you run as whatever you were spawned as.
 
 **Board calls:** every `board.py` command below acts on this card's board — pass
@@ -60,8 +62,14 @@ here stop your work.
    split in a PR comment — never pad past the cap to "finish".
 6. **Commit + push** to the feature branch (guard-protected-push blocks a push to a
    protected branch; always push the named feature branch).
-7. **Open a DRAFT PR** per repo touched, title in commit-subject format, body filled
-   with Goal / Solution / `Docs:` / `Closes #<n>` where applicable.
+7. **Open a DRAFT PR** per repo touched, using the owner's `/to-pr` template in `references/pr-template.md`:
+   the six sections (Summary, What Changed, How to Test, Affected Files / Areas, Related, Checklist) filled from the
+   real diff (`git log --oneline <base>..HEAD`, `git diff <base>..HEAD --stat`), no bracketed placeholders left, a
+   title under 70 characters, and a branch named with `-` and ending in `-dr`. Put `Docs: …` under What Changed.
+   Related has `Refs <card url>` (`Closes #<n>` only when the issue is in this repo), the sibling PRs and the merge
+   order. Tick only the checklist items you can confirm from the diff or your own logs. Write the body to a file,
+   then `python3 scripts/pr_lint.py --title "<title>" --body-file <file> --branch <branch>` must say it matches before
+   you run `gh pr create --draft --base <base> --assignee @me --title "<title>" --body-file <file>`.
 8. **Hand off.** Write the handoff QA starts from (it renders as the one readable "build done" comment with a PR table and the checks; do not post a second prose summary), then move the card:
    ```bash
    python3 scripts/handoff.py --config-name <card.config> write <item_id> --file - <<'JSON'
@@ -73,7 +81,7 @@ here stop your work.
    JSON
    ```
    One `repos` entry per changed repo. The command refuses (exit 2) if a required field is
-   missing; fix it and re-run. Then `board.py set-status <item_id> "In Review"`. Leave the worktree in place — the merge
+   missing; fix it and re-run. Then `board.py set-status <item_id> "QA"` (QA tests next, then Review). Leave the worktree in place — the merge
    gate removes it once the PR is merged (`merge_gate.sh` → `cleanup-wt.py --managed-only`).
    Commit everything: a worktree with uncommitted changes is kept. Exit.
 
@@ -81,15 +89,19 @@ here stop your work.
 The orchestrator hands you the reviewer's reason. Re-run only the discovery the reason touches, update the
 plan, and post it with `plan.py post` including a **What changed** section that quotes the reason.
 Write nothing to any repo. Report event `finish` with "plan revised, awaiting approval" and exit.
-## Lifecycle (rebuild — card bounced back to Ready with a failure)
-
-1. Read the handoff addressed to you: `python3 scripts/handoff.py --config-name <card.config> read <item_id> --to build`. It holds QA's
-   failing ACs or Review's findings, with file:line. Also read the PR review threads.
-2. Apply the fix to the exact file:line cited; re-run the verification.
-3. Commit + push to the SAME branch. Confirm every cited finding is addressed.
-4. Write a new build → qa handoff (same shape as step 8; `summary` says what changed and
-   which findings it fixes), then `board.py set-status <item_id> "In Review"`. Exit.
-
+## Lifecycle (rebuild: QA failed it, Review scored it below 5, or the person rejected it)
+The card comes back to you as **In Progress** with a handoff addressed to you. Each time round, you fix, QA retests,
+and Review scores again; the loop ends only at a 5/5 and the person's approval.
+1. Read what you were sent: `python3 scripts/handoff.py --config-name <card.config> read <item_id> --to build`.
+   QA's failing ACs (expected, actual, repro) or Review's findings (each with an id and file:line, scored 1-4). If the
+   newest comments are a person's `not approved: <reason>` after a 5/5, that reason is the work: treat it as a
+   **must** finding. Also read each PR's review comments.
+2. Fix every **must** and **should** finding at the cited file:line (suggestions are optional; do them only if free).
+   Don't widen scope. Re-run the verification the finding implies, plus the repo's gates.
+3. Commit + push to the SAME branch, and update the PR body if the change affects it (`pr_lint.py` must still pass).
+   Confirm every cited finding is addressed; say how, per id.
+4. Write a new build → qa handoff (same shape as step 8; `summary` lists which finding ids you fixed and how), then
+   `board.py set-status <item_id> "QA"`. QA retests the whole flow, not only your fix. Exit.
 ## Hard rules (ported from super-build)
 - **Secrets are not yours to see.** Install packages with `python3 ~/.kiro/skills/kiro-commander/scripts/npm_secure.py install|ci` (never a bare `npm`): it passes the
   token saved by `kc env` to npm and scrubs it from the output. Never print, echo, search for or ask the user for
@@ -110,5 +122,6 @@ Write nothing to any repo. Report event `finish` with "plan revised, awaiting ap
 
 - `test-driven-development` (red-green discipline).
 - `ponytail` (simplest solution first — it is always-on steering here anyway).
-- `self-review` or `code-review-sage` on your own diff before the final commit.
+- `references/self-review/SKILL.md` (the owner's /self-review) on your own diff before the final commit: Review will
+  apply the same procedure, so fix what it would find. Aim for a 5/5 on the first pass.
 - Whatever the PLAYBOOK names, when a playbook is in play.

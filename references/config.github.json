@@ -5,8 +5,10 @@
   "labels": {
     "queue": "status:backlog",
     "in_progress": "status:in-progress",
+    "qa": "status:qa",
     "in_review": "status:in-review",
-    "done": "status:dev-testing"
+    "human_review": "status:human-review",
+    "done": "status:done"
   },
   "spec_marker": "<!-- spec -->",
   "approval_reply": "approved",
