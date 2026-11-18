@@ -241,10 +241,12 @@ first. The flow is the same whether or not a spec gets committed:
 
 **Screenshots (the PR evidence).** The template's tagged steps shoot the Strapi admin with the
 fields filled and after Publish (desktop only), then the frontend section at desktop (1440) and
-mobile (390), for the first add and for every variant switch. QA runs `scripts/qa-shots.sh` to
-commit them under `docs/qa-evidence/<card>/` on the frontend PR branch, pushes, and posts the
-table as a PR comment (raw links pinned to the commit sha). Those PNGs ride along when the PR
-merges; if that is unwanted, drop the evidence commit before merging.
+mobile (390), for the first add and for every variant switch. QA runs `scripts/qa-shots.sh`, which pushes them
+to a side branch of the frontend repo (`kc-evidence`, an orphan branch with no shared history), under
+`<card>/<PR head sha>/`, and prints a table of raw links pinned to that commit, which QA posts as a PR comment.
+**The images are never committed to the PR branch, so they are not in the PR's diff and never reach `dev`.**
+GitHub has no supported command-line way to attach an image to a comment, so a side branch is the cheapest place to
+host them; the branch can be deleted once the card is Done (the images in old comments then stop loading).
 Limits to report honestly: this checks representative edits, not every field. A
 component that embeds a form can't prove "edit takes effect" until
 `tickets/form-edit-stale-page-cache.md` is fixed; mark that part "not verified".

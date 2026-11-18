@@ -91,17 +91,18 @@ short markdown: a `##` headline with one emoji, a table or bullets, no paragraph
    collection/single type → fill fields and nested components → save → assert it
    renders on the frontend → change a variant → assert the change reflects. The
    playbook supplies the spec template.
-4. **Run it.** Capture a screenshot per AC at desktop/tablet/mobile for UI ACs.
-   Commit the spec + evidence to the branch and push BEFORE commenting (inline image
-   URLs only render once the files are on the remote).
+4. **Run it.** Capture a screenshot per AC at desktop/tablet/mobile for UI ACs. Commit the *spec* to the PR
+   branch (when the repo has a runner), but **never commit the images to it**: they go to the side branch below.
    For a `multi-tenant-component` card the reviewer must SEE the feature on the PR. Run the
    spec with `KC_SHOTS_DIR=~/.kiro/kiro-commander/runs/<item_id>-shots` (its tagged steps shoot
    Strapi with the fields filled, after publish, then the frontend at desktop and mobile, then
-   the same for each variant). Then, from the frontend PR worktree, commit the images and push:
+   the same for each variant). Then publish them (this pushes the `kc-evidence` side branch and leaves the PR
+   branch, its worktree and `dev` untouched):
    `bash scripts/qa-shots.sh --worktree <frontend worktree> --shots "$KC_SHOTS_DIR" --card <item_id> > <table.md>`,
-   `git -C <worktree> push`, `gh pr comment <frontend pr> --body-file <table.md>`. Put the
-   `docs/qa-evidence/<item_id>/…png` paths in each AC's `evidence`. No runner → run the same
-   flow live with a throwaway script outside the repo and still attach the shots this way.
+   then `gh pr comment <frontend pr> --repo <owner/name> --body-file <table.md>`. Put the image URLs from the table
+   (`https://github.com/<repo>/raw/<sha>/<card>/<head>/NN-….png`) in each AC's `evidence`. No runner → run the same
+   flow live with a throwaway script outside the repo and publish the shots the same way. Each QA round (after a
+   rebuild) gets its own folder, named by the PR head, so earlier rounds stay visible.
    Never shoot the login form, and look at each image before posting: no tokens or `.env` values.
 5. **Test-gap check** on the Builder's diff: every AC → an asserting file:line, or a
    witnessed gap. A High gap with no test is a Fail → bounce.

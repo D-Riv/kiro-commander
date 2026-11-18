@@ -52,6 +52,7 @@ tells you exactly what is missing. This is the list it checks.
 | A Strapi `.env` and `.tmp/data.db` in your main `strapi-mt-be-app` checkout | QA copies that database. It never touches your own. |
 | Free ports 1338, 8081, 3101, 6390 | The QA stack. Your own servers (1337, 8080, 3000, 3001) can stay running. |
 | A Playwright runner in the tenant frontend (`@playwright/test`, `playwright.config.*`, `test:e2e`) | Without one, QA still runs the flow and takes the screenshots, but doesn't commit the spec. |
+| Write access to push a branch named `kc-evidence` in the frontend repo | QA's screenshots go there, not into the PR (see below). |
 
 ---
 
@@ -176,7 +177,7 @@ What happens, and when it needs you:
 | 1 | The **live page** opens in your browser when the first card is dispatched. | Keep it open. |
 | 2 | **Build posts a plan** on the issue: what changes in Strapi, the BFF and the frontend, the proposed schema and GraphQL contract, and **exactly which content types and dynamic zones the component is added to**. The card waits in *In Progress*. | **Read it, then reply on the issue:** `approved` on its own line, or `not approved: <what to change>`. The agent is watching the issue and resumes by itself. After a "not approved" it posts a revised plan (up to 3 times). |
 | 3 | Build writes the code in worktrees and opens **one draft PR per changed repo** (using your `/to-pr` template) into each repo's base branch. The card moves to *QA*. | None. |
-| 4 | **QA** starts an isolated stack from the PR branches, writes and runs the Playwright spec, and posts a table of **screenshots** on the frontend PR: Strapi fields filled, after publish, and the frontend at desktop and mobile, for the first add and for each variant. Pass → *In Review*; fail → back to Build. | None. Open `http://localhost:3101` while it runs if you want to watch. |
+| 4 | **QA** starts an isolated stack from the PR branches, writes and runs the Playwright spec, and posts a table of **screenshots** on the frontend PR (hosted on a separate `kc-evidence` branch, so the images are never in the PR's diff or in `dev`): Strapi fields filled, after publish, and the frontend at desktop and mobile, for the first add and for each variant. Pass → *In Review*; fail → back to Build. | None. Open `http://localhost:3101` while it runs if you want to watch. |
 | 5 | **Review** reviews every PR following your `/self-review` plus extra checks (template, QA evidence, plan match, secrets) and **scores it 1 to 5**. Below 5: its findings go to Build, QA retests, Review scores again, and this repeats (after four builds the card parks as *Blocked* for you). | None. |
 | 6 | At **5/5 with nothing left to fix** the card moves to *Human Review* and the Review comment tells you which PR to read first. | **Read the PRs, then reply on the issue:** `approved`, or `not approved: <what to change>` (your reason goes back to Build and the loop repeats). |
 | 7 | After `approved`, Review merges in order **Strapi → BFF → Frontend** through the SHA-pinned gate (it still runs each repo's checks) and confirms each merge landed. The card moves to *Done* with the PR links. The live page shows a final "run ended" snapshot. | Done. |
@@ -486,7 +487,7 @@ field. You can read every handoff on the issue.
 | Skill | What it does |
 |---|---|
 | `cmdr-build` | Builder lane: worktree, smallest safe change, tests, draft PR. Loads a playbook when the card names one. |
-| `cmdr-qa` | Tester lane: evidence, committed Playwright spec, screenshots, or bounce back to Build. |
+| `cmdr-qa` | Tester lane: evidence, committed Playwright spec, screenshots (kept off the PR branch), or bounce back to Build. |
 | `cmdr-review` | Reviewer lane: own hypotheses first, remembers prior findings, SHA-pinned merge gate. |
 
 ---

@@ -49,7 +49,7 @@ Run all of these on top of /self-review; each failure is a finding.
 |---|---|---|
 | PR follows the template | `python3 scripts/pr_lint.py --pr <n> --repo <owner/name>` on every PR | should (branch name or title: should; empty or placeholder sections: should) |
 | Checklist ticks are honest | each ticked box in the PR body is backed by the diff, a log, or QA evidence; "Functionality behaves as described" and "UI matches the design" stay unticked until QA's evidence or the person confirms | should |
-| QA evidence is real | every acceptance criterion has evidence in QA's handoff; open the screenshots (`docs/qa-evidence/<card>/`) and confirm each shows what its AC claims, desktop and mobile, with no token, key or password visible | must if missing for a UI criterion |
+| QA evidence is real | every acceptance criterion has evidence in QA's handoff; open the screenshots linked in QA's PR comment (they live on the `kc-evidence` branch, never in the PR diff; a screenshot committed to the PR branch is a *should* finding) and confirm each shows what its AC claims, desktop and mobile, with no token, key or password visible | must if missing for a UI criterion |
 | QA's spec is sound | one assertion per AC (not just "visible"), no `.only`, no fixed sleeps, uses the shared helpers, cleans up its throwaway page, logs no secrets | should |
 | Result matches the approved plan | content types and dynamic zones, schema fields, GraphQL contract, tenants; any deviation is explained in the handoff | must if unexplained |
 | Cross-repo contract | trace Strapi → BFF → frontend by name (`references/self-review/references/cross-stack-contracts.md`); PRs cross-link each other and state the merge order Strapi → BFF → Frontend | must for drift |
