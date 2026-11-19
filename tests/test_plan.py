@@ -87,7 +87,7 @@ class UpdatePlaybook(unittest.TestCase):
                     plan.validate(UPDATE_PLAN.replace(drop, ""), 1, "multi-tenant-component-update")
 
     def test_a_base_plan_is_not_asked_for_update_sections(self):
-        plan.validate(GOOD, 1, "multi-tenant-component")
+        plan.validate(GOOD, 1, "multi-tenant-component-create")
 
     def test_breaking_needs_a_migration_plan(self):
         breaking = UPDATE_PLAN.replace("Additive:", "BREAKING: renames `title` to `heading`;")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""intake.py — turn a Storybook URL (or component name) into a ready `multi-tenant-component` card.
+"""intake.py — turn a Storybook URL (or component name) into a ready `multi-tenant-component-create` card.
 
   intake.py resolve <url|Name> [--tenant aplus|primax|primax,aplus] [--storybook DIR]
       JSON: tenant, component (real PascalCase), source folder, and the files to read.
@@ -84,7 +84,7 @@ def resolve(text: str, tenant_arg: str | None, sb: Path) -> dict:
 
 
 SOURCES = ("static", "collection", "search", "filter")
-# Where the content on the page comes from (playbooks/multi-tenant-component/DYNAMIC.md). Static is BASE_AC above.
+# Where the content on the page comes from (playbooks/multi-tenant-component-create/DYNAMIC.md). Static is BASE_AC above.
 CONTENT_FROM = {
     "collection": "the content collection, through the shared `contentFeed` query (Strapi holds settings only)",
     "filter": "the content collection: filter options from its tags, results from `contentFeed` (Strapi holds settings only)",
@@ -122,7 +122,7 @@ def draft(r: dict, extra_ac: list[str], content_source: str = "static") -> dict:
             f"| **Layers** | Strapi → BFF → {frontends} (Build checks `dev` and changes only what is missing) |\n"
             f"| **Merge order** | Strapi → BFF → Frontend |\n"
             + (f"| **Content comes from** | {CONTENT_FROM[content_source]} |\n" if content_source in CONTENT_FROM else "") + "\n"
-            f"### 📋 Card spec (read by the pipeline)\n```yaml\nplaybook: multi-tenant-component\ntenant: {r['tenant']}\n"
+            f"### 📋 Card spec (read by the pipeline)\n```yaml\nplaybook: multi-tenant-component-create\ntenant: {r['tenant']}\n"
             f"component: {r['component']}\nsource: {r['source']}\n"
             + (f"content_source: {content_source}\n" if content_source != "static" else "") + "```\n\n"
             "### ✅ Acceptance criteria\n" + "\n".join(f"- [ ] {a}" for a in acs) + "\n\n"
@@ -245,7 +245,7 @@ def _wired_or_update(a) -> int:
     if not codes or bad:
         raise IntakeError(f"unknown tenant {', '.join(bad) or '(none)'}; this workspace has: {', '.join(known) or 'none recorded (run onboard)'}")
     if not found["wired"]:
-        raise IntakeError(f"{found['component']} isn't wired in any layer on its base branch, so it looks new: use the multi-tenant-component playbook "
+        raise IntakeError(f"{found['component']} isn't wired in any layer on its base branch, so it looks new: use the multi-tenant-component-create playbook "
                           "(a Storybook URL) instead of an update")
     source = a.content_source or ("collection" if found.get("dynamic") else "static")
     card = draft_update(found["component"], ",".join(codes), a.change, a.ac, found, source)

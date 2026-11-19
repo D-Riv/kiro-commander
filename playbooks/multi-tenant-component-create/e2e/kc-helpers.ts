@@ -1,5 +1,5 @@
 /**
- * kc-helpers.ts — the generic Playwright steps every multi-tenant-component e2e spec shares.
+ * kc-helpers.ts — the generic Playwright steps every multi-tenant-component-create e2e spec shares.
  *
  * The QA lane copies this file ONCE into the tenant frontend repo as `e2e/kc/kc-helpers.ts` (if it
  * is not already there; if it is, reuse it and fix selectors there) and each component's spec

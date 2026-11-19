@@ -47,10 +47,10 @@ class Shipped(unittest.TestCase):
         self.assertEqual(router.grade({"name": "x", "spec": "playbook: multi-tenant-component-update\ntenant: aplus"}), "medium")
 
     def test_both_component_playbooks_point_at_dynamic_md(self):
-        for name in ("multi-tenant-component", "multi-tenant-component-update"):
+        for name in ("multi-tenant-component-create", "multi-tenant-component-update"):
             text = (playbooks.PLAYBOOKS / name / "PLAYBOOK.md").read_text()
             self.assertIn("DYNAMIC.md", text, name)
-        self.assertTrue((playbooks.PLAYBOOKS / "multi-tenant-component" / "DYNAMIC.md").exists())
+        self.assertTrue((playbooks.PLAYBOOKS / "multi-tenant-component-create" / "DYNAMIC.md").exists())
 
     GENERATORS = ("make update-component", "make new-component", "gen-component")
     PROHIBITION = re.compile(r"never|don't|do not|not a source|skips?\b|out of bounds|no generator")
@@ -70,10 +70,16 @@ class Shipped(unittest.TestCase):
 
     def test_the_multi_tenant_playbook_is_in_the_menu(self):
         names = [m["name"] for m in playbooks.catalogue()]
-        self.assertIn("multi-tenant-component", names)
+        self.assertIn("multi-tenant-component-create", names)
+        self.assertEqual(playbooks.grade("multi-tenant-component-create"), "medium")
+
+
+    def test_the_old_playbook_name_on_a_live_ticket_still_resolves(self):
+        self.assertEqual(playbooks.resolve("multi-tenant-component"), "multi-tenant-component-create")
+        self.assertEqual(playbooks.resolve("multi-tenant-component-update"), "multi-tenant-component-update")
         self.assertEqual(playbooks.grade("multi-tenant-component"), "medium")
-
-
+        self.assertEqual(router.grade({"name": "x", "spec": "playbook: multi-tenant-component\ntenant: aplus"}), "medium")
+        self.assertEqual(playbooks.main(["check", "multi-tenant-component"]), 0)
 class Catalogue(unittest.TestCase):
     def setUp(self):
         self.d = Path(tempfile.mkdtemp())
@@ -156,8 +162,8 @@ class Validation(unittest.TestCase):
 
 class RouterFloor(unittest.TestCase):
     def test_the_manifests_grade_floor_applies(self):
-        self.assertEqual(router.grade({"name": "x", "spec": "playbook: multi-tenant-component\ntenant: aplus"}), "medium")
-        self.assertEqual(router.grade({"name": "x", "spec": "playbook: multi-tenant-component\nschema change"}), "hard")
+        self.assertEqual(router.grade({"name": "x", "spec": "playbook: multi-tenant-component-create\ntenant: aplus"}), "medium")
+        self.assertEqual(router.grade({"name": "x", "spec": "playbook: multi-tenant-component-create\nschema change"}), "hard")
         self.assertEqual(router.grade({"name": "fix typo", "spec": "copy change"}), "easy")
         self.assertEqual(router.grade({"name": "x", "spec": "playbook: not-a-playbook\nrename"}), "easy")
 

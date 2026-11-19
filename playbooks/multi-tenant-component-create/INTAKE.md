@@ -1,4 +1,4 @@
-# Intake: multi-tenant-component (Storybook URL → card)
+# Intake: multi-tenant-component-create (Storybook URL → card)
 How the orchestrator drafts and files a card for this playbook (`/kc add`, once this playbook is chosen). You are doing
 board work, not product work: you read the component and file ONE issue. You never write code and never start a run.
 All commands run from the workspace root as `python3 ~/.kiro/skills/kiro-commander/scripts/intake.py …`.

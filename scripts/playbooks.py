@@ -26,6 +26,10 @@ REQUIRED = ("name", "title", "summary", "use_when", "input", "spec_fields", "int
 STATUSES = ("stable", "draft")
 GRADES = ("easy", "medium", "hard")
 ARCHITECTURES = ("multi-tenant", "single", "shared-board")
+# Old playbook names still found on live tickets (`playbook: multi-tenant-component`) resolve to the current name.
+ALIASES = {"multi-tenant-component": "multi-tenant-component-create"}
+def resolve(name: str) -> str:
+    return ALIASES.get(name, name)
 
 
 def load(d: Path) -> tuple[dict | None, list[str]]:
@@ -98,7 +102,7 @@ def menu(items: list[dict], arch: str | None) -> str:
 
 
 def grade(name: str, root_dir: Path = PLAYBOOKS) -> str | None:
-    m, _ = load(root_dir / name)
+    m, _ = load(root_dir / resolve(name))
     return (m or {}).get("min_grade")
 
 
@@ -129,7 +133,7 @@ def main(argv: list[str]) -> int:
         return 1 if bad else 0
     if not a.name:
         ap.error(f"'{a.cmd}' needs a playbook name")
-    d = pdir / a.name
+    d = pdir / resolve(a.name)
     names = ", ".join(m["name"] for m in catalogue(pdir)) or "(none)"
     m, problems = load(d) if d.is_dir() else (None, [f"no playbook named '{a.name}'. Available: {names}"])
     if a.cmd == "grade":

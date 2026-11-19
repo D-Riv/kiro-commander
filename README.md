@@ -10,7 +10,7 @@ final approval. Nothing merges except through a SHA-pinned merge gate after that
 
 - **The board** is GitHub Issues by default (just the `gh` CLI you already have). Monday.com is also supported.
 - **The card** is an issue whose body is the spec. The pipeline moves it with `status:*` labels.
-- **The playbook** `multi-tenant-component` wires one Storybook component through Strapi 5 → Go BFF → Next.js tenant frontends: it posts a plan for your approval, opens one draft PR per changed repo, tests the whole flow on an isolated local stack, and attaches screenshots to the PR.
+- **The playbook** `multi-tenant-component-create` wires one Storybook component through Strapi 5 → Go BFF → Next.js tenant frontends: it posts a plan for your approval, opens one draft PR per changed repo, tests the whole flow on an isolated local stack, and attaches screenshots to the PR.
 - **A live page** opens in your browser while it runs, showing which agent is on which card.
 
 Ported from [super-board](https://github.com/EricTechPro/super-board) (MIT). Stdlib Python, no pip dependencies.
@@ -41,7 +41,7 @@ tells you exactly what is missing. This is the list it checks.
 | `gh`, logged in | `gh auth status` | If not logged in, run `gh auth login` yourself: it is interactive. |
 | Python 3.9+ | `python3 --version` | Stdlib only. |
 
-**For `multi-tenant-component` cards you also need:**
+**For `multi-tenant-component-create` cards you also need:**
 
 | Need | Why |
 |---|---|
@@ -316,7 +316,7 @@ python3 scripts/board.py list-ready
    card → Backlog
                         ──►  commander pulls it, grades it
                              dispatches Build (subagent)   ──►  draft PR opens
-   (multi-tenant-component posts its plan + proposed schema as a comment)
+   (multi-tenant-component-create posts its plan + proposed schema as a comment)
    you reply "approved" ──►  Build → Review → QA lanes run
    card → In Progress        (watch each lane stream in the terminal)
    card → In Review          Review scores each repo's code 1-5; below 5 loops back to Build
@@ -336,7 +336,7 @@ python3 scripts/board.py list-ready
 - **GitHub pull requests** — the draft PRs you do final review on (this is where
   the work lands regardless of which board you drive).
 
-**The one human gate:** a `multi-tenant-component` card parks in **In Progress** with its plan in a
+**The one human gate:** a `multi-tenant-component-create` card parks in **In Progress** with its plan in a
 comment: what changes per layer, the proposed schema, and exactly which content types and dynamic zones the
 component is added to. Reply **`approved`** on the issue and the agent resumes by itself (it polls the
 issue while you review, for up to 30 minutes; after that, tell it `continue`). Reply
@@ -444,7 +444,7 @@ Actions** once. After that, every push that changes `docs/` republishes.
 
 ### QA's test stack
 
-For `multi-tenant-component` cards, QA starts its own copy of the stack from the PR
+For `multi-tenant-component-create` cards, QA starts its own copy of the stack from the PR
 worktrees (`scripts/stack.sh`): Strapi on 1338, the BFF on 8081, the frontend on 3101,
 a copy of your Strapi database and a throwaway Redis on 6390. You can open
 `http://localhost:1338/admin` or `http://localhost:3101` while QA runs to watch. It
@@ -504,24 +504,24 @@ same for all of them. List what's installed any time with `python3 ~/.kiro/skill
 
 | Playbook | What it builds |
 |---|---|
-| `multi-tenant-component` | One existing Storybook component → Strapi → Go BFF → Primax / Advisors Plus frontends. Follows the workspace `component-integration` skill and each repo's steering, with the plan approval gate and one draft PR per changed repo. Needs a multi-tenant workspace. |
+| `multi-tenant-component-create` | One existing Storybook component → Strapi → Go BFF → Primax / Advisors Plus frontends. Follows the workspace `component-integration` skill and each repo's steering, with the plan approval gate and one draft PR per changed repo. Needs a multi-tenant workspace. |
 | `multi-tenant-component-update` | Change a component that is already wired (a new field or variant, a fixed mapping, a rework) across the layers it lives in. You give it the component's name, the tenant and what to change; no Storybook URL needed. Every edit is made by hand (no generator scripts), and the plan says whether the change is additive or **breaking** (a breaking one needs a migration plan and your explicit approval). Needs a multi-tenant workspace. |
 
 **Component kinds.** Both component playbooks first ask where a component's content comes from: `static` (editors fill every
 field), `collection` (a feed: Strapi holds settings only, the cards come from a content collection), `search` (the `/search`
 page) or `filter` (a filter bar over a feed). `scripts/classify.py <Component> --tenant <code>` guesses from the Storybook
 source and says what can be reused from another tenant or an existing `dynamic.*` Strapi component; intake asks you to confirm
-when it is unsure, and the card records a `content_source:` line. `playbooks/multi-tenant-component/DYNAMIC.md` explains how each
+when it is unsure, and the card records a `content_source:` line. `playbooks/multi-tenant-component-create/DYNAMIC.md` explains how each
 kind is built, planned (a "Data source" section), tested and reviewed. Forms, header/footer and video embeds are not covered yet.
 **How a card gets its playbook.** You choose it when you create the card, and it is written into the card as a
-`playbook: <name>` line. `/kc add` shows a numbered list ("1. multi-tenant-component … 0. a plain task with no playbook");
+`playbook: <name>` line. `/kc add` shows a numbered list ("1. multi-tenant-component-create … 0. a plain task with no playbook");
 reply with a number, or give it what the playbook takes and it skips the menu (`/kc add <storybook url>` goes straight to the
-component playbook; for an update you give the component's name, the tenant and what to change). A card with no playbook line runs the generic Build → Review → QA flow (same scoring, loop and final approval).
+component playbook; for an update you give the component's name, the tenant and what to change). Tickets filed before the rename that say `playbook: multi-tenant-component` still work: the old name is an alias for `multi-tenant-component-create`. A card with no playbook line runs the generic Build → Review → QA flow (same scoring, loop and final approval).
 
 **Card spec fields** (`/kc add` writes these for you; the issue body can hold other text around them):
 
 ```yaml
-playbook: multi-tenant-component
+playbook: multi-tenant-component-create
 tenant: aplus            # primax | aplus | primax,aplus
 component: FeatureCards
 source: storybook-app/src/components/molecules/advisors-plus/FeatureCards/
@@ -665,7 +665,7 @@ and decides which keys apply.
 
 ### QA's browser tests are mostly shared
 The QA lane's Playwright steps (Strapi login, domain, throwaway page, publish, polling, screenshots) live in
-`playbooks/multi-tenant-component/e2e/kc-helpers.ts` and are copied once into each frontend repo. A new
+`playbooks/multi-tenant-component-create/e2e/kc-helpers.ts` and are copied once into each frontend repo. A new
 component's spec only adds its field names and assertions, which is what keeps QA short.
 
 ### Verify commands are detected for you
@@ -714,11 +714,11 @@ Where the spec lives depends on the provider:
   surfaced as cards too, each carrying its own board id so status moves land on
   the subitem board.
 
-A spec line looks like this (the `multi-tenant-component` playbook's format — a generic card can
+A spec line looks like this (the `multi-tenant-component-create` playbook's format — a generic card can
 be a plain sentence):
 
 ```
-playbook: multi-tenant-component | tenant: aplus | component: Hero | source: <storybook url or folder>
+playbook: multi-tenant-component-create | tenant: aplus | component: Hero | source: <storybook url or folder>
 ```
 
 ---

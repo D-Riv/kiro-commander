@@ -13,7 +13,7 @@ fi
 if [ -z "$NM" ] || [ ! -x "$NM/.bin/tsc" ] || [ ! -d "$NM/@playwright/test" ]; then echo "SKIP: no node_modules with @playwright/test + typescript"; exit 0; fi
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/e2e/kc" "$T/e2e/components"
-H="$PACK/playbooks/multi-tenant-component"
+H="$PACK/playbooks/multi-tenant-component-create"
 cp "$H/e2e/kc-helpers.ts" "$T/e2e/kc/kc-helpers.ts"
 cp "$H/e2e-spec.template.ts" "$T/e2e/components/t.e2e.ts"
 ln -s "$NM" "$T/node_modules"

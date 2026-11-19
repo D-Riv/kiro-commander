@@ -15,7 +15,7 @@ write code and never start a run. All commands run from the workspace root.
   when to use it, what the user gives it, and whether this workspace can use it). New playbooks appear there by
   themselves; never keep your own list.
 - If what the user already gave clearly matches exactly one available playbook's **input** (a Storybook story URL for
-  `multi-tenant-component`), say which one you picked and why in one line, and go on. If the match is unclear, or the
+  `multi-tenant-component-create`), say which one you picked and why in one line, and go on. If the match is unclear, or the
   user gave nothing (`/kc add` alone), show the menu verbatim and ask: **"Which one? Reply with a number."** Don't guess
   between two.
 - A playbook marked "not available here" can't be chosen: say why, offer the others.

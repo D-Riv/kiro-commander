@@ -28,7 +28,7 @@ fallback for a quick manual check; the deliverable is the committed spec.
 
 ## Pre-flight (Phase 0, ported)
 
-For the `multi-tenant-component` playbook, **start an isolated test stack from the PR
+For the `multi-tenant-component-create` playbook, **start an isolated test stack from the PR
 worktrees** instead of using the user's servers. It runs on its own ports, a copy of the
 Strapi database and a throwaway Redis, so it always serves the PR branches and never
 touches the user's servers or data:
@@ -85,7 +85,7 @@ short markdown: a `##` headline with one emoji, a table or bullets, no paragraph
    selection, page creation, publish or polling; they live in `kc-helpers.ts` and already work. Spend
    effort on the component's field names and assertions. A first spec should take minutes, not an hour:
    if a helper selector fails, fix it in `kc-helpers.ts` and say so in your report so the pack copy is updated.
-3b. **Spec details.** For a `multi-tenant-component` card follow the playbook's §5:
+3b. **Spec details.** For a `multi-tenant-component-create` card follow the playbook's §5:
    a committed `e2e/components/<kebab>.e2e.ts` in the tenant frontend repo ONLY when that
    repo already has a Playwright runner; otherwise run the flow live, keep the screenshots,
    and put the proposed spec in your report without committing it. The flow the spec
@@ -95,7 +95,7 @@ short markdown: a `##` headline with one emoji, a table or bullets, no paragraph
    playbook supplies the spec template.
 4. **Run it.** Capture a screenshot per AC at desktop/tablet/mobile for UI ACs. Commit the *spec* to the PR
    branch (when the repo has a runner), but **never commit the images to it**: they go to the side branch below.
-   For a `multi-tenant-component` card the reviewer must SEE the feature on the PR. Run the
+   For a `multi-tenant-component-create` card the reviewer must SEE the feature on the PR. Run the
    spec with `KC_SHOTS_DIR=~/.kiro/kiro-commander/runs/<item_id>-shots` (its tagged steps shoot
    Strapi with the fields filled, after publish, then the frontend at desktop and mobile, then
    the same for each variant). Then publish them (this pushes the `kc-evidence` side branch and leaves the PR

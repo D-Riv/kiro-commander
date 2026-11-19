@@ -11,7 +11,7 @@ Reads the component's Storybook source (the props interface and the item types i
                    collection queries, the frontends that already render a feed, and where this component is already wired
   recommendation   plain words: reuse what, build what
 
-The four kinds (see playbooks/multi-tenant-component/DYNAMIC.md):
+The four kinds (see playbooks/multi-tenant-component-create/DYNAMIC.md):
   static      editors fill every field in Strapi (FeatureCards, ComparisonBox)
   collection  Strapi holds settings only; the cards come from the shared content-feed query (PostFeed, InsightsFeed, BlogCards)
   search      a results page driven by a query and the content-search query (SearchResults)

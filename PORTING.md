@@ -41,7 +41,7 @@ tier.
 | `skills/cmdr-collect` | `skills/super-collect` | files cards into Monday Backlog |
 | `skills/cmdr-git-sync` | `skills/git-sync` | generic migration gate (no Supabase); kiro-commander writing standard |
 | `scripts/merge_gate.sh` | `scripts/super-board-merge-gate.sh` | gh-based gate, SHA-pinned, trimmed |
-| `playbooks/multi-tenant-component/**` | (new — no upstream) | your multi-tenant Storybook→Strapi→BFF→Next.js flow, built on the workspace `component-integration` skill and each repo's steering |
+| `playbooks/multi-tenant-component-create/**` | (new — no upstream) | your multi-tenant Storybook→Strapi→BFF→Next.js flow, built on the workspace `component-integration` skill and each repo's steering |
 
 ### 3. REPLACED by Kiro/Monday natives (NOT ported — would be dead code)
 Upstream has ~26 scripts; most are GitHub-Projects + Claude-Code plumbing your stack

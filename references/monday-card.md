@@ -24,7 +24,7 @@ Backlog ─► In Progress ─► In Review ─► QA ─► Human Review ─►
 | Monday label | Pipeline meaning |
 |---|---|
 | **Backlog** | the queue — the commander pulls from here; `cmdr-collect` files new cards here. |
-| **In Progress** | the Build lane owns it, including rebuilds. The multi-tenant-component playbook's **plan approval gate** also parks here (see below). |
+| **In Progress** | the Build lane owns it, including rebuilds. The multi-tenant-component-create playbook's **plan approval gate** also parks here (see below). |
 | **In Review** | the Review lane reads each repo's code (the owner's `/self-review`) and scores it 1-5. Below 5 sends it back to In Progress; a 5 moves it to QA. This is *before* any end-to-end test. |
 | **QA** | the QA lane tests the whole flow end to end on an isolated stack. A failure goes back to In Progress (the fix is code-reviewed again); a pass moves it on. |
 | **Human Review** | waiting for **you**: reply `approved` (the Review lane merges, Strapi → BFF → Frontend) or `not approved: <reason>`. |
@@ -33,7 +33,7 @@ Backlog ─► In Progress ─► In Review ─► QA ─► Human Review ─►
 Set the exact label text in `config.json → labels` (already wired to these; `done` was named "Dev Testing" in older configs, which still work).
 ### The approval gate — a comment, not a column
 
-The multi-tenant-component playbook's first human stop is the plan. There is no
+The multi-tenant-component-create playbook's first human stop is the plan. There is no
 "Needs Approval" column, so the gate works on the card's **update feed** instead:
 
 1. The playbook posts its plan, proposed Strapi schema and GraphQL contract as a card
@@ -53,7 +53,7 @@ override the router.
 Multi-tenant component card:
 
 ```
-playbook: multi-tenant-component
+playbook: multi-tenant-component-create
 tenant: primax | aplus | primax,aplus   # optional when source is a Storybook URL
 component: <PascalName>
 source: <storybook url | component folder | name>
@@ -69,7 +69,7 @@ frontend".
 - **Status:** `Backlog`
 - **Task Spec:**
   ```
-  playbook: multi-tenant-component
+  playbook: multi-tenant-component-create
   tenant: aplus
   component: FeatureCards
   source: storybook-app/src/components/molecules/advisors-plus/FeatureCards/

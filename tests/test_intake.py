@@ -85,7 +85,7 @@ class Resolve(unittest.TestCase):
     def test_draft_has_playbook_fields_and_criteria(self):
         card = intake.draft(intake.resolve("FeatureCards", "aplus", self.sb), ["Card count follows add/remove"])
         self.assertEqual(card["title"], "FeatureCards → Strapi/BFF/FE (aplus)")
-        for want in ("playbook: multi-tenant-component", "tenant: aplus", "component: FeatureCards",
+        for want in ("playbook: multi-tenant-component-create", "tenant: aplus", "component: FeatureCards",
                      "- [ ] Editor can add FeatureCards", "Advisors Plus frontend", "- [ ] Card count follows add/remove"):
             self.assertIn(want, card["body"])
 

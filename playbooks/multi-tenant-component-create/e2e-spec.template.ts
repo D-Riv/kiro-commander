@@ -1,5 +1,5 @@
 /**
- * kiro-commander e2e spec template — multi-tenant-component playbook (PLAYBOOK.md § 5).
+ * kiro-commander e2e spec template — multi-tenant-component-create playbook (PLAYBOOK.md § 5).
  *
  * The QA lane copies this to  e2e/components/<component-kebab>.e2e.ts  in the TENANT FRONTEND repo
  * and fills ONLY the three "fill in per component" blocks. Everything generic (login, domain,

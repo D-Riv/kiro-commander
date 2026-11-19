@@ -7,7 +7,7 @@ description: >-
   board's queue (Backlog) to drained across Build → Review → QA lanes, each card run
   through those lanes in an isolated git worktree, self-correcting, merged only
   through a SHA-pinned merge gate. Domain-AGNOSTIC: a card can be any implementation
-  task; when it names a PLAYBOOK (e.g. `multi-tenant-component`), the Build lane loads that
+  task; when it names a PLAYBOOK (e.g. `multi-tenant-component-create`), the Build lane loads that
   playbook's contract. Use when the user says "kiro-commander", "drain my board",
   "run the commander", "kick off the autonomous loop", or "stop the commander".
 ---
@@ -214,12 +214,12 @@ checks it with `scripts/playbooks.py check <name>`, and follows `playbooks/<name
 `playbook:` line gets a generic "smallest safe change for the acceptance criteria" build (super-build's default).
 
 **Component kinds.** The two component playbooks classify `content_source` (`static | collection | search | filter`) with
-`scripts/classify.py` at intake, record it on the card when non-static, and follow `playbooks/multi-tenant-component/DYNAMIC.md`
+`scripts/classify.py` at intake, record it on the card when non-static, and follow `playbooks/multi-tenant-component-create/DYNAMIC.md`
 (reuse existing `dynamic.*` components and shared BFF queries first; plan with `plan.py --data-source <kind>`).
 **Choosing one is a numbered menu.** `/kc add` (with nothing, or when what you gave doesn't point at exactly one playbook)
 runs `python3 scripts/playbooks.py list` and asks "Which one? Reply with a number": each entry says what the playbook is
 for, when to use it, what you give it, and whether this workspace can use it; **0** is a plain task with no playbook.
-Giving the input up front skips the menu (`/kc add <storybook url>` goes straight to `multi-tenant-component`).
+Giving the input up front skips the menu (`/kc add <storybook url>` goes straight to `multi-tenant-component-create`).
 
 **Adding a playbook = three files in `playbooks/<name>/`, nothing else to register:** `PLAYBOOK.md` (what the Build
 lane follows), `INTAKE.md` (what to ask the user and which commands draft and file the card), and `playbook.json` (name,
@@ -252,8 +252,8 @@ complete verbatim / repurposed / replaced map.
 A Ready card drives a cycle unattended, so it must carry enough to run. See
 `references/monday-card.md` for the full schema. Minimum:
 
-- A **Component Spec** / **Task Spec** structured field — for a `multi-tenant-component` playbook:
-  `playbook: multi-tenant-component | tenant: <primax|aplus|primax,aplus> | component: <Name> | source: <storybook url|folder|name>`.
+- A **Component Spec** / **Task Spec** structured field — for a `multi-tenant-component-create` playbook:
+  `playbook: multi-tenant-component-create | tenant: <primax|aplus|primax,aplus> | component: <Name> | source: <storybook url|folder|name>`.
 - Acceptance criteria the Review lane can check.
 - The pipeline's own **Status** column: `Ready → Needs Approval → Approved →
   In Progress → In Review → QA → Human Review → Done` (and `Blocked`). The one human gate flips
@@ -275,7 +275,7 @@ kiro-commander/
 │   ├── cmdr-ui-refine/         ← Impeccable critique→fix loop (verbatim port + refs + scripts)
 │   └── cmdr-visual/            ← one HTML page: recap/plan/map (+ publish-map.sh → GitHub Pages)
 ├── playbooks/
-│   └── multi-tenant-component/ ← Storybook→Strapi→BFF→Next.js playbook + e2e spec template
+│   └── multi-tenant-component-create/ ← Storybook→Strapi→BFF→Next.js playbook + e2e spec template
 ├── scripts/
 │   ├── board.py                ← provider-agnostic board entry point (lanes call this)
 │   ├── config_paths.py         ← config registry: named configs + per-workspace bindings

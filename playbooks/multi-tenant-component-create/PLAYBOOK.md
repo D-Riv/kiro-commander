@@ -1,6 +1,6 @@
-# Playbook: multi-tenant-component — Storybook → Strapi → BFF → Next.js
+# Playbook: multi-tenant-component-create — Storybook → Strapi → BFF → Next.js
 
-A card tagged `playbook: multi-tenant-component` takes one **existing Storybook
+A card tagged `playbook: multi-tenant-component-create` takes one **existing Storybook
 component** and wires it through the multi-tenant stack: Strapi schema → Go BFF →
 tenant Next.js frontend(s). The Build lane (`cmdr-build`) loads this file and follows
 it instead of a generic build. It has exactly ONE human gate.
@@ -40,7 +40,7 @@ The older `storybook-to-strapi`, `strapi-to-bff` and `bff-to-frontend` skills ar
 ## Card spec field
 
 ```
-playbook: multi-tenant-component
+playbook: multi-tenant-component-create
 tenant: primax | aplus | primax,aplus     # optional when source is a Storybook URL (inferred)
 component: <PascalName>                   # e.g. FeatureCards
 source: <storybook story/docs url | component folder | name>

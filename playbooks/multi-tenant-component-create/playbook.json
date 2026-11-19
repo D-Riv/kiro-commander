@@ -1,5 +1,5 @@
 {
-  "name": "multi-tenant-component",
+  "name": "multi-tenant-component-create",
   "title": "Wire a Storybook component through Strapi, the BFF and a tenant frontend",
   "summary": "Takes one existing Storybook component and makes it editable in Strapi and rendered on a tenant's Next.js frontend, with one draft PR per changed repo.",
   "use_when": [

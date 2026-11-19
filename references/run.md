@@ -67,7 +67,7 @@ those tools). The lane uses that `config` as `--config-name` on every board call
 makes. Wait for the subagent's completion event before dispatching the next lane for
 THAT card. Independent cards may overlap up to the subagent cap, but serialize any two
 cards that would write the same repo files or share the local dev stack (the
-`multi-tenant-component` playbook uses the whole stack, so run those cards one at a time).
+`multi-tenant-component-create` playbook uses the whole stack, so run those cards one at a time).
 
 ## Live dashboard
 After preflight passes and the first card is dispatched (not before, so an empty queue opens
@@ -126,7 +126,7 @@ board and resumes — a card left in `In Progress`, `QA`, `In Review` or `Human 
 re-dispatched to the matching lane. This is why lanes must leave the card status accurate at every exit.
 
 ## The two human gates
-1. **The plan** (multi-tenant-component playbook). The playbook posts its plan, proposed Strapi schema and GraphQL
+1. **The plan** (multi-tenant-component-create playbook). The playbook posts its plan, proposed Strapi schema and GraphQL
    contract as a card comment and leaves the card in **In Progress**. The commander waits for the verdict with
    `approval.py wait` (see "Waiting for approval"); on a later `run` it re-checks with `approval.py check <id>`. The
    user replies **`approved`** to go ahead or **`not approved: <reason>`** to get a revised plan.

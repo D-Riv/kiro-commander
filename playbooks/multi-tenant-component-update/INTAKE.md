@@ -8,7 +8,7 @@ All commands run from the workspace root as `python3 ~/.kiro/skills/kiro-command
    workspace recorded: `python3 scripts/tenants.py`); and the change in a sentence or two. Don't ask for more.
 2. **Find it.** `intake.py wired <Name>` reads each layer's base branch and says where the component already exists (Strapi
    schema, BFF, each tenant's frontend) and which tenants already use it. Tell the user what you found in one line per layer.
-   If it isn't wired anywhere, say it looks new and offer the `multi-tenant-component` playbook (option 1) instead.
+   If it isn't wired anywhere, say it looks new and offer the `multi-tenant-component-create` playbook (option 1) instead.
    Also run `python3 scripts/classify.py <Name> --tenant <code>` for a feed, search or filter-like component; confirm the kind
    with the user when `ask` is true.
 3. **Understand the change enough to write checkable criteria.** Read the files `wired` listed for the layers the change
