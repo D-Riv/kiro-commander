@@ -14,12 +14,15 @@ All commands run from the workspace root as `python3 ~/.kiro/skills/kiro-command
 3. **Understand the change enough to write checkable criteria.** Read the files `wired` listed for the layers the change
    touches. Then offer 2-4 acceptance criteria that a reviewer could check (what an editor can now do, what the page must
    show, what must not change). Examples: `The footnote is hidden when it is empty`, `Both new variants render and switch from Strapi`.
-4. **Draft.** `intake.py update <Name> --tenant <code[,code]> [--content-source collection|search|filter] --change "<one line>" --ac "<criterion>" …`. Three baseline
+4. **Propose the user story.** One sentence, "As a <role>, I want <capability> so that <benefit>", for the change (not the whole
+   component): who benefits, what they can do afterwards, and why. Show it in the same message as the criteria and let the user
+   reword it. A new ticket cannot be drafted without one.
+5. **Draft.** `intake.py update <Name> --tenant <code[,code]> --story "<the story>" [--content-source collection|search|filter] --change "<one line>" --ac "<criterion>" …`. Three baseline
    criteria are added for you (the change works end to end, existing content keeps rendering, other tenants are unaffected or
    listed); don't repeat them. Do NOT write the schema, the migration or the GraphQL here: Build posts those as a plan for approval.
-5. **Confirm.** Show the draft verbatim and say which board it lands on (the tenant's own). If the ticket says the tenant doesn't
+6. **Confirm.** Show the draft verbatim (the user story sits above the acceptance criteria) and say which board it lands on (the tenant's own). If the ticket says the tenant doesn't
    render the component yet, say that too. Do not file without a clear yes. File it ONCE.
-6. **File.** Repeat the same `update` command with `--create`. It refuses when any board already has an open ticket for the
+7. **File.** Repeat the same `update` command with `--create`. It refuses when any board already has an open ticket for the
    component; relay that and stop unless the user wants a second ticket (`--force`). Report the issue URL and the next step: `/kc run`.
 Rules: one component per ticket. A rename, removal or new required field is allowed, but the plan will be marked BREAKING and needs a
 migration plan and your explicit approval; tell the user that when the change sounds breaking. Never edit an existing issue; never

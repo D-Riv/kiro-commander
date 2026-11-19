@@ -43,6 +43,7 @@ FLOW = {"build": ("review",), "review": ("qa", "build", "human", "done"), "qa": 
 SEVERITIES = ("must", "should", "suggestion")  # Must Fix / Should Fix / Suggestion; only must and should block a 5/5
 
 
+STORY_CHECKS = {"met": "✅ met", "gap": "⚠ not met", "none": "this ticket has no user story"}  # a review's verdict on the ticket's story
 class HandoffError(Exception):
     pass
 
@@ -58,6 +59,11 @@ def validate_review(p: dict, need) -> None:
         if f["severity"] not in SEVERITIES:
             raise HandoffError(f"findings[{i}].severity must be one of {SEVERITIES}, got {f['severity']!r}")
     blocking = [f for f in findings if f["severity"] in ("must", "should")]
+    story = p.get("story")
+    if story is not None and story not in STORY_CHECKS:
+        raise HandoffError(f"story must be one of {tuple(STORY_CHECKS)}, got {story!r}")
+    if story == "gap" and result in ("approved", "merged"):
+        raise HandoffError("a result that misses the user story is at least a should finding: bounce it")
     scores = p.get("repo_scores")
     if scores is not None:
         for i, r in enumerate(scores):
@@ -172,6 +178,8 @@ def render(p: dict) -> str:
            f"> {p['summary']}"]
     if isinstance(p.get("score"), int):
         out.append(f"**Review score:** {p['score']}/5 {stars(p['score'])}")
+    if p.get("story") in STORY_CHECKS:
+        out.append(f"**User story:** {STORY_CHECKS[p['story']]}")
     if p.get("repo_scores"):
         out += ["### Score per repo", _table(["Repo", "Score"], [[r.get("repo"), f"{r['score']}/5 {stars(r['score'])}"] for r in p["repo_scores"]])]
     if p.get("tenant") and p["tenant"] != "-":

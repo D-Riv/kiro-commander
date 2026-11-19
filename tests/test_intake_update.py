@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_preflight as tp  # noqa: E402  (a fixture that builds repos with real local origins)
 
 g = tp.g
+STORY = "As an editor, I want to add this component to a page so that the page shows the right content"
 PACK = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PACK / "scripts"))
 FAKE_GH = r'''#!/usr/bin/env python3
@@ -87,13 +88,13 @@ class Update(tp.Preflight):
         d = json.loads(self.run_py("wired", "PostFeed").stdout)
         self.assertTrue(d["dynamic"])
         self.assertFalse(json.loads(self.run_py("wired", "ComparisonBox").stdout)["dynamic"])
-        r = self.run_py("update", "PostFeed", "--tenant", "aplus", "--change", "add a third layout")
+        r = self.run_py("update", "--story", STORY, "PostFeed", "--tenant", "aplus", "--change", "add a third layout")
         self.assertIn("content_source: collection", r.stdout)
         self.assertIn("Content comes from", r.stdout)
         self.assertIn("still shows exactly what the BFF's content feed", r.stdout)
-        static = self.run_py("update", "ComparisonBox", "--tenant", "aplus", "--change", "x").stdout
+        static = self.run_py("update", "--story", STORY, "ComparisonBox", "--tenant", "aplus", "--change", "x").stdout
         self.assertNotIn("content_source", static)
-        forced = self.run_py("update", "PostFeed", "--tenant", "aplus", "--change", "x", "--content-source", "static").stdout
+        forced = self.run_py("update", "--story", STORY, "PostFeed", "--tenant", "aplus", "--change", "x", "--content-source", "static").stdout
         self.assertNotIn("content_source", forced)
 
     def test_a_component_that_exists_nowhere_is_not_wired(self):
@@ -107,7 +108,7 @@ class Update(tp.Preflight):
         self.assertFalse(json.loads(self.run_py("wired", "OnlyHere").stdout)["wired"])
 
     def test_update_ticket_needs_no_storybook_and_lands_on_the_tenants_board(self):
-        r = self.run_py("update", "comparison-box", "--tenant", "aplus", "--change", "add an optional footnote under each card",
+        r = self.run_py("update", "--story", STORY, "comparison-box", "--tenant", "aplus", "--change", "add an optional footnote under each card",
                         "--ac", "The footnote is hidden when empty", "--create")
         self.assertEqual(r.returncode, 0, r.stderr)
         made = json.loads((self.t / "created.json").read_text())
@@ -121,7 +122,7 @@ class Update(tp.Preflight):
         self.assertNotIn("storybook", made["body"].lower())
 
     def test_an_update_for_a_tenant_that_doesnt_render_it_yet_says_so(self):
-        r = self.run_py("update", "ComparisonBox", "--tenant", "primax", "--change", "start rendering it")
+        r = self.run_py("update", "--story", STORY, "ComparisonBox", "--tenant", "primax", "--change", "start rendering it")
         self.assertIn("primax doesn't render this component yet", r.stdout)
         self.assertIn("Other tenants using it** | aplus", r.stdout)
 
@@ -139,10 +140,10 @@ class Update(tp.Preflight):
     def test_a_second_open_ticket_for_the_component_is_refused_unless_forced(self):
         env_issues = json.dumps([{"number": 5, "title": "ComparisonBox update (aplus): earlier", "body": "", "url": "u", "labels": [{"name": "status:in-progress"}]}])
         self.env["KC_ISSUES"] = env_issues
-        r = self.run_py("update", "ComparisonBox", "--tenant", "aplus", "--change", "x", "--create")
+        r = self.run_py("update", "--story", STORY, "ComparisonBox", "--tenant", "aplus", "--change", "x", "--create")
         self.assertEqual(r.returncode, 2)
         self.assertIn("already exists", r.stderr)
-        self.assertEqual(self.run_py("update", "ComparisonBox", "--tenant", "aplus", "--change", "x", "--create", "--force").returncode, 0)
+        self.assertEqual(self.run_py("update", "--story", STORY, "ComparisonBox", "--tenant", "aplus", "--change", "x", "--create", "--force").returncode, 0)
 
 
 # Don't re-run the inherited preflight tests here.

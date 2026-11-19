@@ -14,6 +14,7 @@ from pathlib import Path
 PACK = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PACK / "scripts"))
 import intake  # noqa: E402
+STORY = "As an editor, I want to add this component to a page so that the page shows the right content"
 
 FAKE_GH = r'''#!/usr/bin/env python3
 import json, os, sys
@@ -83,7 +84,7 @@ class Resolve(unittest.TestCase):
             intake.resolve("bentoboxcard", "aplus,primax", self.sb)
 
     def test_draft_has_playbook_fields_and_criteria(self):
-        card = intake.draft(intake.resolve("FeatureCards", "aplus", self.sb), ["Card count follows add/remove"])
+        card = intake.draft(intake.resolve("FeatureCards", "aplus", self.sb), ["Card count follows add/remove"], story=STORY)
         self.assertEqual(card["title"], "FeatureCards → Strapi/BFF/FE (aplus)")
         for want in ("playbook: multi-tenant-component-create", "tenant: aplus", "component: FeatureCards",
                      "- [ ] Editor can add FeatureCards", "Advisors Plus frontend", "- [ ] Card count follows add/remove"):
@@ -96,7 +97,7 @@ class ContentSource(unittest.TestCase):
         self.r = intake.resolve("FeatureCards", "aplus", self.sb)
 
     def test_static_tickets_are_unchanged_and_carry_no_content_source_line(self):
-        card = intake.draft(self.r, [])
+        card = intake.draft(self.r, [], story=STORY)
         self.assertNotIn("content_source", card["body"])
         self.assertNotIn("Content comes from", card["body"])
         self.assertIn("- [ ] Editor can add FeatureCards to a page in Strapi and fill every field", card["body"])
@@ -107,18 +108,18 @@ class ContentSource(unittest.TestCase):
                  "search": ("content_source: search", "search page returns the results", "contentSearch", "The query is in the URL")}
         for kind, wants in cases.items():
             with self.subTest(kind):
-                body = intake.draft(self.r, ["extra criterion"], kind)["body"]
+                body = intake.draft(self.r, ["extra criterion"], kind, STORY)["body"]
                 for w in wants + ("- [ ] extra criterion", "Content comes from"):
                     self.assertIn(w, body)
                 self.assertNotIn("fill every field", body, "a dynamic ticket must not ask editors to fill card content")
 
     def test_cli_option_and_unknown_kind(self):
         sb = str(self.sb)
-        r = subprocess.run([sys.executable, str(PACK / "scripts/intake.py"), "draft", "FeatureCards", "--tenant", "aplus", "--storybook", sb,
+        r = subprocess.run([sys.executable, str(PACK / "scripts/intake.py"), "draft", "FeatureCards", "--story", STORY, "--tenant", "aplus", "--storybook", sb,
                             "--content-source", "collection"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("content_source: collection", r.stdout)
-        bad = subprocess.run([sys.executable, str(PACK / "scripts/intake.py"), "draft", "FeatureCards", "--tenant", "aplus", "--storybook", sb,
+        bad = subprocess.run([sys.executable, str(PACK / "scripts/intake.py"), "draft", "FeatureCards", "--story", STORY, "--tenant", "aplus", "--storybook", sb,
                               "--content-source", "magic"], capture_output=True, text=True)
         self.assertNotEqual(bad.returncode, 0)
 
@@ -131,7 +132,7 @@ class Create(unittest.TestCase):
         cfg = Path(t, "cfg.json"); cfg.write_text(json.dumps({"provider": "github", "repo": "acme/board", "labels": {}}))
         sb = tree()
         env = dict(os.environ, PATH=f"{b}:{os.environ['PATH']}", KC_T=t, KC_ISSUES=json.dumps(existing))
-        r = subprocess.run([sys.executable, str(PACK / "scripts/intake.py"), "draft", "FeatureCards", "--tenant", "aplus",
+        r = subprocess.run([sys.executable, str(PACK / "scripts/intake.py"), "draft", "FeatureCards", "--story", STORY, "--tenant", "aplus",
                             "--storybook", str(sb), "--create", "--config", str(cfg), *extra],
                            capture_output=True, text=True, env=env)
         made = Path(t, "created.json")

@@ -3,16 +3,17 @@
 
   intake.py resolve <url|Name> [--tenant aplus|primax|primax,aplus] [--storybook DIR]
       JSON: tenant, component (real PascalCase), source folder, and the files to read.
-  intake.py draft   <url|Name> [--tenant …] [--ac "extra criterion"]… [--create] [--force] [--config-name N]
+  intake.py draft   <url|Name> --story "As a …, I want … so that …" [--tenant …] [--ac "extra criterion"]… [--create] [--force] [--config-name N]
       prints the ticket (title + body). With --create it files it on the board via board.py.
   intake.py wired   <Name>
       JSON: where the component already exists (Strapi schema, BFF, each tenant frontend) on each repo's base branch.
-  intake.py update  <Name> --tenant T --change "what to change" [--ac …]… [--create] [--force] [--config-name N]
+  intake.py update  <Name> --tenant T --change "what to change" --story "As a …, I want … so that …" [--ac …]… [--create] [--force] [--config-name N]
       the same draft/create flow for an UPDATE ticket (`multi-tenant-component-update`): no Storybook URL needed; refuses
       a component that isn't wired anywhere yet (that is a new component).
 
 The Storybook story id lowercases the name (`tenants-advisors-plus-components-featurecards--default`),
 so the real name is looked up in the component folders under `<storybook>/src/components/molecules/`.
+Every new ticket needs a user story (--story); it is written above the acceptance criteria.
 --create refuses when any board already has a ticket for the component (use --force to override).
 Nothing else is guessed: an unknown or ambiguous name exits 2 with the candidates. stdlib only.
 """
@@ -22,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config_paths as reg  # noqa: E402
+import story as story_mod  # noqa: E402
 
 BOARD = Path(__file__).resolve().parent / "board.py"
 TENANTS = {"aplus": ("advisors-plus", "Advisors Plus"), "primax": ("primax", "Primax")}
@@ -111,7 +113,14 @@ DYNAMIC_AC = {
 }
 
 
-def draft(r: dict, extra_ac: list[str], content_source: str = "static") -> dict:
+def story_block(story: str | None) -> str:
+    """The user-story section a new ticket carries above its acceptance criteria (required on new tickets)."""
+    try:
+        return story_mod.section(story)
+    except story_mod.StoryError as e:
+        raise IntakeError(str(e))
+def draft(r: dict, extra_ac: list[str], content_source: str = "static", story: str | None = None) -> dict:
+    story_md = story_block(story)
     labels = " + ".join(TENANTS[t][1] for t in r["tenant"].split(","))
     base = DYNAMIC_AC.get(content_source, BASE_AC)
     acs = [a.format(c=r["component"], t=labels) for a in base] + [a.strip() for a in extra_ac if a.strip()]
@@ -125,7 +134,7 @@ def draft(r: dict, extra_ac: list[str], content_source: str = "static") -> dict:
             f"### 📋 Ticket spec (read by the pipeline)\n```yaml\nplaybook: multi-tenant-component-create\ntenant: {r['tenant']}\n"
             f"component: {r['component']}\nsource: {r['source']}\n"
             + (f"content_source: {content_source}\n" if content_source != "static" else "") + "```\n\n"
-            "### ✅ Acceptance criteria\n" + "\n".join(f"- [ ] {a}" for a in acs) + "\n\n"
+            + story_md + "### ✅ Acceptance criteria\n" + "\n".join(f"- [ ] {a}" for a in acs) + "\n\n"
             "> Next: `/kiro-commander run`. The agent posts a plan (what it adds, to which content types and dynamic zones) "
             "for your `approved` before it writes any code.")
     return {"title": f"{r['component']} → Strapi/BFF/FE ({r['tenant']})", "body": body}
@@ -186,10 +195,12 @@ def wired(component: str, root: Path) -> dict:
     return out
 
 
-def draft_update(component: str, tenant: str, change: str, extra_ac: list[str], found: dict, content_source: str = "static") -> dict:
+def draft_update(component: str, tenant: str, change: str, extra_ac: list[str], found: dict, content_source: str = "static",
+                 story: str | None = None) -> dict:
     change = " ".join(change.split())
     if not change:
         raise IntakeError("say what to change (--change)")
+    story_md = story_block(story)
     codes = tenant.split(",")
     acs = [f"{change}: works end to end (Strapi → BFF → {', '.join(codes)} frontend) and the published page renders it",
            "Content that already exists for this component keeps rendering unchanged (nothing existing breaks)",
@@ -207,7 +218,7 @@ def draft_update(component: str, tenant: str, change: str, extra_ac: list[str], 
             + (f"| **Content comes from** | {CONTENT_FROM[content_source]} |\n" if content_source in CONTENT_FROM else "") + "\n"
             f"### 📋 Ticket spec (read by the pipeline)\n```yaml\nplaybook: multi-tenant-component-update\ntenant: {tenant}\n"
             f"component: {component}\nchange: {change}\n" + (f"content_source: {content_source}\n" if content_source != "static" else "") + "```\n\n"
-            "### ✅ Acceptance criteria\n" + "\n".join(f"- [ ] {a}" for a in acs) + "\n\n"
+            + story_md + "### ✅ Acceptance criteria\n" + "\n".join(f"- [ ] {a}" for a in acs) + "\n\n"
             + (f"> Note: {', '.join(missing)} doesn't render this component yet, so this update also adds it there.\n\n" if missing else "")
             + "> Next: `/kc run`. The agent posts a plan (what exists now, what changes, who is affected, and whether it is breaking) "
             "for your `approved` before it writes any code.")
@@ -248,7 +259,7 @@ def _wired_or_update(a) -> int:
         raise IntakeError(f"{found['component']} isn't wired in any layer on its base branch, so it looks new: use the multi-tenant-component-create playbook "
                           "(a Storybook URL) instead of an update")
     source = a.content_source or ("collection" if found.get("dynamic") else "static")
-    card = draft_update(found["component"], ",".join(codes), a.change, a.ac, found, source)
+    card = draft_update(found["component"], ",".join(codes), a.change, a.ac, found, source, a.story)
     print(card["title"] + "\n\n" + card["body"])
     if a.create:
         scan = ["--config", a.config] if a.config else []
@@ -277,6 +288,7 @@ def main(argv: list[str]) -> int:
     u.add_argument("--tenant", required=True)
     u.add_argument("--change", required=True)
     u.add_argument("--ac", action="append", default=[])
+    u.add_argument("--story", help='the user story: "As a <role>, I want <capability> so that <benefit>" (required)')
     u.add_argument("--content-source", choices=SOURCES, help="default: collection when the component lives in Strapi's dynamic/ folder, else static")
     u.add_argument("--create", action="store_true")
     u.add_argument("--force", action="store_true")
@@ -285,6 +297,7 @@ def main(argv: list[str]) -> int:
     u.add_argument("--root")
     d = sub.choices["draft"]
     d.add_argument("--ac", action="append", default=[])
+    d.add_argument("--story", help='the user story: "As a <role>, I want <capability> so that <benefit>" (required)')
     d.add_argument("--create", action="store_true")
     d.add_argument("--force", action="store_true")
     d.add_argument("--content-source", choices=SOURCES, default="static", help="where the content comes from (classify.py guesses; the person confirms)")
@@ -298,7 +311,7 @@ def main(argv: list[str]) -> int:
         if a.cmd == "resolve":
             print(json.dumps(r, indent=2))
             return 0
-        card = draft(r, a.ac, a.content_source)
+        card = draft(r, a.ac, a.content_source, a.story)
         print(card["title"] + "\n\n" + card["body"])
         if a.create:
             scan = ["--config", a.config] if a.config else []  # list-all spans every board unless pinned to one file

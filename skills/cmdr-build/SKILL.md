@@ -112,10 +112,12 @@ the code again, QA tests it once it is a 5, and the loop ends only when QA passe
 
 - **Never merge.** The Review lane owns merge, through the gate, pinned to the SHA
   it reviewed.
+- **Read the ticket's user story** (`python3 scripts/story.py extract <file>` on the body; none on older tickets): build so
+  that the role in it can do what it asks. The criteria decide done-ness; the story tells you the intent behind them.
 - **Never invent scope** beyond the ticket's acceptance criteria. If the ticket needs
   product/design/security judgment, set status `Blocked` with a one-paragraph reason
   and the exact decision needed, then exit — do not guess.
-- **Never edit the acceptance criteria** to make a ticket look done.
+- **Never edit the acceptance criteria or the user story** to make a ticket look done.
 - **Draft PRs only.** GitHub never auto-merges a draft; the Review lane runs
   `gh pr ready` as the first merge step.
 - Report back only on the ticket (Monday comments) — you have no authority over the

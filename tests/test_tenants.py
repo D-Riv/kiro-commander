@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+STORY = "As an editor, I want to add this component to a page so that the page shows the right content"
 PACK = Path(__file__).resolve().parent.parent
 FAKE_GH = r'''#!/usr/bin/env python3
 import json, os, sys
@@ -81,23 +82,23 @@ class Tenants(unittest.TestCase):
 
     def test_add_files_a_ticket_on_the_tenants_own_board(self):
         self.bind()
-        r = self.run_py("intake.py", "draft", "FeatureCards", "--tenant", "primax", "--storybook", str(self.ws / "storybook-app"), "--create")
+        r = self.run_py("intake.py", "draft", "FeatureCards", "--story", STORY, "--tenant", "primax", "--storybook", str(self.ws / "storybook-app"), "--create")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("filing on board 'primax-app-fe' (tenant primax)", r.stdout)
         self.assertEqual(json.loads((self.t / "created.json").read_text())["repo"], "acme/primax-app-fe")
         (self.t / "created.json").unlink()
-        r = self.run_py("intake.py", "draft", "FeatureCards", "--tenant", "aplus", "--storybook", str(self.ws / "storybook-app"), "--create", "--force")
+        r = self.run_py("intake.py", "draft", "FeatureCards", "--story", STORY, "--tenant", "aplus", "--storybook", str(self.ws / "storybook-app"), "--create", "--force")
         self.assertEqual(json.loads((self.t / "created.json").read_text())["repo"], "acme/advisorsplus-app-fe")
 
     def test_a_ticket_for_both_tenants_goes_on_the_default_board_and_says_why(self):
         self.bind()
-        r = self.run_py("intake.py", "draft", "FeatureCards", "--tenant", "aplus,primax", "--storybook", str(self.ws / "storybook-app"), "--create")
+        r = self.run_py("intake.py", "draft", "FeatureCards", "--story", STORY, "--tenant", "aplus,primax", "--storybook", str(self.ws / "storybook-app"), "--create")
         self.assertIn("the default board: more than one tenant", r.stdout)
         self.assertEqual(json.loads((self.t / "created.json").read_text())["repo"], "acme/strapi-be")
 
     def test_an_explicit_board_wins(self):
         self.bind()
-        self.run_py("intake.py", "draft", "FeatureCards", "--tenant", "primax", "--storybook", str(self.ws / "storybook-app"),
+        self.run_py("intake.py", "draft", "FeatureCards", "--story", STORY, "--tenant", "primax", "--storybook", str(self.ws / "storybook-app"),
                     "--create", "--config-name", "strapi-be")
         self.assertEqual(json.loads((self.t / "created.json").read_text())["repo"], "acme/strapi-be")
 

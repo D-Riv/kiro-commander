@@ -153,7 +153,7 @@ Check it worked: `/kiro-commander status` shows an empty board and no errors.
 
 It works out the tenant from the URL (`tenants-advisors-plus-…` is `aplus`, `tenants-primax-…` is `primax`),
 finds the real component in `storybook-app`, reads its source and stories, and drafts the issue with
-the spec fields and specific acceptance criteria. **You review the draft and say yes** before it files
+the spec fields, a user story and specific acceptance criteria. **You review the draft and say yes** before it files
 anything. It refuses if a ticket for that component already exists on any board. Use a bare name instead
 of a URL with `--tenant aplus|primax|primax,aplus`.
 
@@ -517,6 +517,13 @@ kind is built, planned (a "Data source" section), tested and reviewed. Forms, he
 `playbook: <name>` line. `/kc add` shows a numbered list ("1. multi-tenant-component-create … 0. a plain task with no playbook");
 reply with a number, or give it what the playbook takes and it skips the menu (`/kc add <storybook url>` goes straight to the
 component playbook; for an update you give the component's name, the tenant and what to change). Tickets filed before the rename that say `playbook: multi-tenant-component` still work: the old name is an alias for `multi-tenant-component-create`. A ticket with no playbook line runs the generic Build → Review → QA flow (same scoring, loop and final approval).
+
+**User story.** Every ticket `/kc add` creates carries one line above its acceptance criteria:
+`As a <role>, I want <capability> so that <benefit>`. The intake proposes it, you reword it at the confirm step, and
+`intake.py` refuses to draft a ticket without a well-formed one. Review checks the result against the story as well as
+the criteria (a result that passes every criterion but misses the story's intent is a *should*, so it can't score 5).
+Tickets filed before stories existed, and tickets you write by hand, don't need one: the lanes skip the story check for
+them. For a hand-written ticket, add a `### 🙋 User story` section with the sentence under it, above the criteria.
 
 **Ticket spec fields** (`/kc add` writes these for you; the issue body can hold other text around them):
 

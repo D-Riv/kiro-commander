@@ -27,11 +27,14 @@ and which board it lands on. The ticket it files carries `playbook: <name>` in i
 which playbook to run. Always show the draft and get a clear **yes** before filing, and file it once.
 ## 0. A plain task (no playbook)
 Ask, in one short message: a one-line title; what should change and where (repo, files or behaviour); and the
-acceptance criteria (offer 2-4 you can infer, each a thing a reviewer can check). Draft the issue body as the
-description plus an `Acceptance criteria` checklist (`- [ ] …`); no `playbook:` line. Say which board it goes on (the
+acceptance criteria (offer 2-4 you can infer, each a thing a reviewer can check). Propose a user story in the same
+message ("As a <role>, I want <capability> so that <benefit>") and let the user reword it; check it with
+`python3 scripts/story.py check "<story>"`. Draft the issue body as the description, a `### 🙋 User story` section
+(`> As a …`), then an `Acceptance criteria` checklist (`- [ ] …`); no `playbook:` line. Say which board it goes on (the
 default board unless the user names one: `python3 scripts/board.py --config-name <board> create-card "<title>" "<body>"`
 files it), show the draft, and file it only after a clear yes. Build then does the smallest safe change for those
 criteria, and the ticket goes through the same Review → QA → your approval loop.
 ## Hard rules
 - Never edit an existing issue; never move a ticket out of Backlog.
+- Every new ticket carries a user story above its acceptance criteria (`intake.py` refuses to draft one without).
 - Never put a secret in a ticket.

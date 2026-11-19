@@ -79,7 +79,8 @@ short markdown: a `##` headline with one emoji, a table or bullets, no paragraph
    repo's worktree, branch, PR and the gates Build ran. Work in those worktrees (they are
    on the PR branches); their paths are what `stack.sh up` needs. No handoff → set the ticket
    Blocked ("no build handoff") and exit; don't guess paths.
-2. **Build an issue-scoped plan:** ONE observable test per acceptance criterion.
+2. **Build an issue-scoped plan:** ONE observable test per acceptance criterion. If the ticket has a user story, keep its
+   role and benefit in mind when you pick what to observe; pass or fail is still decided by the criteria.
 3. **Write the committed spec (fast path).** Copy the shared helpers and the template (PLAYBOOK §5), then
    fill the three per-component blocks: that is the whole job. Don't hand-roll Strapi login, domain
    selection, page creation, publish or polling; they live in `kc-helpers.ts` and already work. Spend

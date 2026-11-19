@@ -30,7 +30,8 @@ markdown comment per PR (a `##` headline, a table or bullets, nothing over three
 ---
 # Review mode
 ## 1. Your own pass first
-Before reading Build's PR text, read the acceptance criteria and each repo's raw diff and write down 2-4 hypotheses:
+Before reading Build's PR text, read the ticket's user story (`### 🙋 User story`; older tickets have none) and the
+acceptance criteria, then each repo's raw diff and write down 2-4 hypotheses:
 what must be true for this to be right, and where it would most likely break. Reading their summary first anchors you
 on their framing; the point of a reviewer is an independent second solver. Then read the handoffs
 (`python3 scripts/handoff.py read <item_id> --from build`; it carries every PR, branch, worktree and gate result) and
@@ -61,6 +62,7 @@ Run all of these on top of /self-review; each failure is a finding.
 | Secrets and hygiene | no tokens, `.env` values or credentials in the diff, logs or the PR; lockfile changes match the intended packages; no screenshots committed to the PR branch (QA keeps those on the `kc-evidence` branch) | must |
 | Every "not verified" item | Build's `unverified` entries: verify each yourself, or carry it as a finding (the end-to-end ones are QA's, next) | should |
 | Tests exist for the new logic | each repo's new behaviour has a unit test that fails if the change is reverted (and BFF tests per the playbook); UI components have stories | should |
+| Matches the user story | the result does what the ticket's story asks, for the role it names and the benefit it states, not only the letter of each criterion. A result that passes every criterion but misses the story's intent is a finding. Tickets with no story skip this row (say `"story":"none"`; it is not a finding) | should (must if the story's main capability is absent) |
 | Playbook checklist | the ticket's playbook's "Review checklist" in full (for `multi-tenant-component-update`, the update playbook's own list plus the base playbook's; plus `DYNAMIC.md`'s checklist when the ticket has a non-static `content_source:`) | per item |
 Classify every finding as one of: **Gap** (an AC is missing), **Bug**, **Verification miss** (may be right, but the
 evidence doesn't prove it), **Scope drift**, **Over-engineering** (always *should*, never *must*; a simplification
@@ -85,7 +87,7 @@ refuses anything else). A ticket is as good as its weakest repo, and Build only 
 | Score | Meaning |
 |---|---|
 | **5** | Nothing left to fix: no *must* and no *should* finding. Only *suggestions* (optional ideas) may remain; they go to the person as notes and never loop the ticket. Every check above ran and passed. |
-| 4 | No *must*; one or more *should* (fragile, missing a unit test or story, template or evidence gaps, weak contrast). |
+| 4 | No *must*; one or more *should* (fragile, missing a unit test or story, template or evidence gaps, weak contrast, a result that misses the user story's intent). |
 | 3 | One or two *must* findings (wrong behaviour, a missing AC, an unproven UI criterion). |
 | 2 | Three or more *must*, or contract drift or a tenant leak. |
 | 1 | Unsafe or broken: a security hole, a failing build or typecheck, data loss, a feature that doesn't work. |
@@ -96,7 +98,8 @@ uploads or imports: verify terminal state and saved records.
 Always through `handoff.py` (it refuses a score, a finding or a destination that breaks the rules above), then move the
 ticket. Findings use `{"id", "severity": "must|should|suggestion", "file": "path:line", "issue", "why", "fix"}`; name the
 repo in `file` when it is not obvious. `repos` is Build's list, with each PR's current `head` (merge mode refuses code
-that changed after this).
+that changed after this). Add `"story": "met" | "gap" | "none"` (the story verdict; `none` when the ticket has no
+story); the handoff command refuses an approval that says `gap`.
 - **5/5** (every repo a 5): `{"from":"review","to":"qa","result":"approved","score":5,"repo_scores":[{"repo","score"},…],
   "summary":"<what QA should pay attention to>","repos":[…with heads…],"findings":[<suggestions only, if any>]}`, then
   `board.py set-status <item_id> "QA"`. QA now tests the whole flow end to end. Nothing is merged and the person is not

@@ -254,6 +254,8 @@ A Ready ticket drives a cycle unattended, so it must carry enough to run. See
 
 - A **Component Spec** / **Task Spec** structured field — for a `multi-tenant-component-create` playbook:
   `playbook: multi-tenant-component-create | tenant: <primax|aplus|primax,aplus> | component: <Name> | source: <storybook url|folder|name>`.
+- A **user story** (`As a <role>, I want <capability> so that <benefit>`) under a `### 🙋 User story` heading, above the
+  criteria. Required on tickets `/kc add` creates; optional on older and hand-written ones (the lanes skip the story check).
 - Acceptance criteria the Review lane can check.
 - The pipeline's own **Status** column: `Ready → Needs Approval → Approved →
   In Progress → In Review → QA → Human Review → Done` (and `Blocked`). The one human gate flips

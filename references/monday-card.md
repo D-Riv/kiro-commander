@@ -59,7 +59,8 @@ component: <PascalName>
 source: <storybook url | component folder | name>
 ```
 
-Plus acceptance criteria (anywhere in the field or the ticket body) the Review lane can
+Plus, optionally, a user story under a `### 🙋 User story` heading (`> As a <role>, I want <capability> so that <benefit>`;
+`/kc add` always writes one; older tickets without it keep working), and acceptance criteria (anywhere in the field or the ticket body) the Review lane can
 check — e.g. "renders on the homepage dynamic zone", "variant switch reflects on the
 frontend".
 
