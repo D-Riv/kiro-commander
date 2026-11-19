@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline test of scripts/intake.py: story URL -> real component name -> card, and filing with
+"""Offline test of scripts/intake.py: story URL -> real component name -> ticket, and filing with
 a fake `gh`. A throwaway storybook tree; no network.
     python3 tests/test_intake.py
 """
@@ -95,7 +95,7 @@ class ContentSource(unittest.TestCase):
         self.sb = tree()
         self.r = intake.resolve("FeatureCards", "aplus", self.sb)
 
-    def test_static_cards_are_unchanged_and_carry_no_content_source_line(self):
+    def test_static_tickets_are_unchanged_and_carry_no_content_source_line(self):
         card = intake.draft(self.r, [])
         self.assertNotIn("content_source", card["body"])
         self.assertNotIn("Content comes from", card["body"])
@@ -110,7 +110,7 @@ class ContentSource(unittest.TestCase):
                 body = intake.draft(self.r, ["extra criterion"], kind)["body"]
                 for w in wants + ("- [ ] extra criterion", "Content comes from"):
                     self.assertIn(w, body)
-                self.assertNotIn("fill every field", body, "a dynamic card must not ask editors to fill card content")
+                self.assertNotIn("fill every field", body, "a dynamic ticket must not ask editors to fill card content")
 
     def test_cli_option_and_unknown_kind(self):
         sb = str(self.sb)
@@ -137,7 +137,7 @@ class Create(unittest.TestCase):
         made = Path(t, "created.json")
         return r, json.loads(made.read_text()) if made.exists() else None
 
-    def test_files_card_with_backlog_label(self):
+    def test_files_ticket_with_backlog_label(self):
         r, made = self.run_cli([])
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(made["label"], "status:backlog")

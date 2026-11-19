@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """dashboard.py — a live, self-contained HTML page of the run: which lane agent is on which
-card and where each card is on Build → QA → Review.
+ticket and where each ticket is on Build → QA → Review.
 
   dashboard.py start [--config-name N] [--no-open]   start the updater in the background, open the page
   dashboard.py stop                                  stop the updater, leave a final static page
@@ -8,12 +8,12 @@ card and where each card is on Build → QA → Review.
                                                      tell the page an agent began / ended work (each lane calls this)
   dashboard.py render [--out PATH] [--config-name N | --config P]   one-off render (tests, debugging)
 
-Data: `board.py list-all` (card states) + the newest handoff of each card in flight (parsed with
+Data: `board.py list-all` (ticket states) + the newest handoff of each ticket in flight (parsed with
 handoff.py from ONE `get-card`) + `stack.sh status` + the run's events.jsonl. The page embeds all of
 it (no fetch, so it works from file://) and reloads itself every 5 s; the updater rewrites the file
-every 10 s. "Working" = a lane's last event for the card is `start` with no later `finish`. Without
+every 10 s. "Working" = a lane's last event for the ticket is `start` with no later `finish`. Without
 events the page still shows the stage from board state + handoffs. Only titles, lane summaries and
-PR links reach the page, never card bodies or env. stdlib only. State: ~/.kiro/kiro-commander/{runs,dashboard}/.
+PR links reach the page, never ticket bodies or env. stdlib only. State: ~/.kiro/kiro-commander/{runs,dashboard}/.
 """
 from __future__ import annotations
 import argparse, datetime, html, json, os, re, signal, subprocess, sys, time
@@ -72,14 +72,14 @@ def read_events() -> list[dict]:
 
 
 def working_lane(events: list[dict], card: str) -> dict | None:
-    """The lane's `start` event if the newest event for this card is a start, else None."""
+    """The lane's `start` event if the newest event for this ticket is a start, else None."""
     mine = [e for e in events if e.get("card") == str(card)]
     return mine[-1] if mine and mine[-1]["event"] == "start" else None
 
 
 # ── stage logic (pure) ──────────────────────────────────────────────────────
 def stages(state: str, hs: dict) -> dict:
-    """step -> done | active | pending | blocked. The board state says where the card is (each lane sets it);
+    """step -> done | active | pending | blocked. The board state says where the ticket is (each lane sets it);
     for Blocked, the newest handoff says which step it stopped at."""
     st = {l: "pending" for l in STEPS}
     at = {"Backlog": None, "In Progress": 0, "In Review": 1, "QA": 2, "Human Review": 3, "Done": 4}

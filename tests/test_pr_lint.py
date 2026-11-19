@@ -56,7 +56,7 @@ class Lint(unittest.TestCase):
             ("missing section", (TITLE, replace(GOOD, "## 🧪 How to Test\n1. Open `/kc-e2e-comparison-box`\n", ""), BRANCH), "missing the '## 🧪 How to Test'"),
             ("empty section", (TITLE, replace(GOOD, "- `src/components/sections/ComparisonBox.tsx`", ""), BRANCH), "'📂 Affected Files / Areas' is empty"),
             ("out of order", (TITLE, replace(replace(GOOD, "## 📋 Summary", "## ZZ"), "## ✅ Checklist", "## 📋 Summary") , BRANCH), "out of order"),
-            ("related has no reference", (TITLE, replace(GOOD, "- Refs https://github.com/acme/board/issues/25", "- see the card"), BRANCH), "must reference the card"),
+            ("related has no reference", (TITLE, replace(GOOD, "- Refs https://github.com/acme/board/issues/25", "- see the ticket"), BRANCH), "must reference the ticket"),
             ("short checklist", (TITLE, replace(GOOD, "- [ ] item 10", ""), BRANCH), "10 items"),
             ("placeholder left", (TITLE, replace(GOOD, "Adds ComparisonBox", "Briefly explain what this PR does. Adds ComparisonBox"), BRANCH), "placeholder left"),
         ]

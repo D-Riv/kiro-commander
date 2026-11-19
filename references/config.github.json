@@ -1,5 +1,5 @@
 {
-  "_note": "GitHub Issues backend for kiro-commander. Use with: board.py --config references/config.github.json <verb>. Auth is `gh auth` — no token stored here. A card = an issue; status = a status:* label; the spec = the issue body (optionally after spec_marker).",
+  "_note": "GitHub Issues backend for kiro-commander. Use with: board.py --config references/config.github.json <verb>. Auth is `gh auth` — no token stored here. A ticket = an issue; status = a status:* label; the spec = the issue body (optionally after spec_marker).",
   "provider": "github",
   "repo": "Technology-Delivery/strapi-mt-be-app",
   "labels": {

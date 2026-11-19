@@ -126,7 +126,7 @@ class Handoff(unittest.TestCase):
         for payload in good:
             self.assertEqual(self.run_cli("write", "12", "--json", json.dumps(payload)).returncode, 0, payload)
 
-    def test_each_repo_is_scored_and_the_card_is_as_good_as_its_weakest(self):
+    def test_each_repo_is_scored_and_the_ticket_is_as_good_as_its_weakest(self):
         repos = [{"repo": "acme/bff", "pr": 5, "head": "a1"}, {"repo": "acme/fe", "pr": 6, "head": "b2"}]
         base = {"from": "review", "to": "build", "summary": "s", "result": "bounced", "findings": [{"severity": "should", "file": "a:1", "issue": "x"}]}
         bad = [({**base, "score": 4, "repo_scores": [{"repo": "acme/bff", "score": 5}, {"repo": "acme/fe", "score": 3}]}, "lowest repo score"),
@@ -187,7 +187,7 @@ class Handoff(unittest.TestCase):
         self.assertEqual(self.run_cli("count", "12", "--from", "build").stdout.strip(), "2")
         self.assertEqual(self.run_cli("count", "12", "--from", "review", "--result", "bounced").stdout.strip(), "1")
         self.assertEqual(self.run_cli("count", "12", "--from", "review", "--result", "approved").stdout.strip(), "0")
-        self.assertEqual(self.run_cli("count", "99", "--from", "qa").stdout.strip(), "1")  # fake gh shares one card
+        self.assertEqual(self.run_cli("count", "99", "--from", "qa").stdout.strip(), "1")  # fake gh shares one ticket
 
     def test_read_picks_newest_and_filters(self):
         self.run_cli("write", "12", "--json", json.dumps(BUILD))
@@ -210,7 +210,7 @@ class Handoff(unittest.TestCase):
             {"ac": "dark mode", "result": "pass"}]}
         text = handoff.render({**fail, "v": 1, "item_id": "3"})
         for want in ("## 🧪 QA → Build ❌", "**Expected:** visible", "**Actual:** blank", "[a.png](https://x/a.png)",
-                     "renders \\| fast", "Build picks the card up again"):
+                     "renders \\| fast", "Build picks the ticket up again"):
             self.assertIn(want, text)
         self.assertEqual(handoff.parse(text)["acs"][0]["repro"], "e2e.ts:40")
 

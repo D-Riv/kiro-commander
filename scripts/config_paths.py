@@ -11,7 +11,7 @@ SHARED across projects. So config is a two-level registry under
 A workspace can bind MANY configs (a 4-repo GitHub workspace binds one config
 per repo); a config can be bound by MANY workspaces (a shared Monday board).
 `run`/`list-ready` AGGREGATE across every config a workspace binds, so one cycle
-drains the whole workspace, each card tagged with the config it came from.
+drains the whole workspace, each ticket tagged with the config it came from.
 
 The workspace root is recorded EXPLICITLY in bindings.json by onboard — not
 guessed from .git/.kiro — so resolution never fragments across sub-repos.

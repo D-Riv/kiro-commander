@@ -122,8 +122,8 @@ replaces the row, it does not extend it. Label routing applies only when no
 `Skills:` line is present. The always-list applies in both cases.
 
 **Multiple type labels** — take the first row that matches, reading the table
-top to bottom. A card labelled both `bug` and `refactor` is a bug first; the
-refactor is a separate card.
+top to bottom. A ticket labelled both `bug` and `refactor` is a bug first; the
+refactor is a separate ticket.
 
 ## Simplest solution first
 

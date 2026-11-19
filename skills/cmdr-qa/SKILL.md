@@ -2,18 +2,18 @@
 name: cmdr-qa
 description: >-
   QA lane of the kiro-commander pipeline (ported from super-board's super-qa, MIT).
-  Runs issue-scoped QA on a built card: proves each acceptance criterion with
+  Runs issue-scoped QA on a built ticket: proves each acceptance criterion with
   evidence, writes a DURABLE committed Playwright spec (not ephemeral MCP driving),
-  captures screenshots per AC, and either passes the card to the person for the final
+  captures screenshots per AC, and either passes the ticket to the person for the final
   approval (Human Review) or bounces it back to Build (In Progress) with per-AC
   expected/actual + repro. It runs only AFTER the code review has scored every repo 5,
-  and retests the whole flow every round. The card's status is the loop state. Invoked by the kiro-commander orchestrator via kiro-cli's `subagent` tool.
+  and retests the whole flow every round. The ticket's status is the loop state. Invoked by the kiro-commander orchestrator via kiro-cli's `subagent` tool.
 ---
 
 # cmdr-qa — QA lane
 
-You are a **worker** for ONE card. Prove the build does what its acceptance criteria
-say, leave a committed regression spec behind, and move the card to Human Review (pass) or
+You are a **worker** for ONE ticket. Prove the build does what its acceptance criteria
+say, leave a committed regression spec behind, and move the ticket to Human Review (pass) or
 back to In Progress for Build (fail). Never merge. Never expand scope. You run after the
 Review lane has scored the code 5 (so the PRs you test have been read and approved), and
 again each time a rebuild has passed Review: you retest the whole flow, not only the fixed part.
@@ -45,24 +45,24 @@ Every worktree that runs Node needs its own `node_modules` first (run `python3 ~
 it supplies the saved `FONTAWESOME_NPM_TOKEN` privately, and you can't see the token); `stack.sh` refuses otherwise. Strapi's
 first boot builds its admin panel, so `up` can take several minutes. Exit 69 means a
 service never became ready: read `~/.kiro/kiro-commander/stacks/<item_id>/<service>.log`,
-fix it once, or set the card Blocked with the log tail. Exit 70 with "port … in use"
+fix it once, or set the ticket Blocked with the log tail. Exit 70 with "port … in use"
 means a previous stack is still up: `stack.sh down --name <old id>`.
 
 **Always stop it**, on pass, fail or error: `bash scripts/stack.sh down --name <item_id>`.
 
-Cards on other playbooks: check the services the card needs are reachable; if not, set
-the card Blocked with which service to start, and exit.
+Tickets on other playbooks: check the services the ticket needs are reachable; if not, set
+the ticket Blocked with which service to start, and exit.
 
 Local Strapi creds come from `.kiro/.env.test` (`STRAPI_LOCAL_EMAIL`,
 `STRAPI_LOCAL_PASSWORD`). Reuse saved auth state before a fresh login.
 
 ## Dashboard events (one line at each end)
-The live dashboard shows which agent is working on which card. First thing, tell it you
+The live dashboard shows which agent is working on which ticket. First thing, tell it you
 started; last thing (on every exit: pass, fail, blocked), tell it you finished:
 `python3 ~/.kiro/skills/kiro-commander/scripts/dashboard.py event start --card <item_id> --lane qa --summary "<5 words>"`
 and `… event finish --card <item_id> --lane qa --summary "<outcome>"`. Never let a failure
 here stop your work.
-## Comments on the card: one per lane, already formatted
+## Comments on the ticket: one per lane, already formatted
 Your handoff (`handoff.py write`) IS your comment: it renders a headline, a linked PR table, a checks
 table, acceptance criteria with evidence, "not verified" bullets and a **Next** line, with the JSON
 folded away. Don't also post a prose summary of the same thing. Put what the reader needs to do in
@@ -70,14 +70,14 @@ folded away. Don't also post a prose summary of the same thing. Put what the rea
 short markdown: a `##` headline with one emoji, a table or bullets, no paragraphs over three lines.
 ## Lifecycle
 
-> **Board calls:** the card JSON carries a `config` field = the board it lives on.
-> Pass `--config-name <card.config>` on every `board.py` call when the workspace binds
+> **Board calls:** the ticket JSON carries a `config` field = the board it lives on.
+> Pass `--config-name <ticket.config>` on every `board.py` call when the workspace binds
 > more than one board; with a single board it auto-selects. Examples below omit it.
 
 1. **Read Build's handoff** (and Review's: `--from review` is the 5/5 that let you run, with the reviewed heads):
-   `python3 scripts/handoff.py --config-name <card.config> read <item_id> --from build`. It lists every changed
+   `python3 scripts/handoff.py --config-name <ticket.config> read <item_id> --from build`. It lists every changed
    repo's worktree, branch, PR and the gates Build ran. Work in those worktrees (they are
-   on the PR branches); their paths are what `stack.sh up` needs. No handoff → set the card
+   on the PR branches); their paths are what `stack.sh up` needs. No handoff → set the ticket
    Blocked ("no build handoff") and exit; don't guess paths.
 2. **Build an issue-scoped plan:** ONE observable test per acceptance criterion.
 3. **Write the committed spec (fast path).** Copy the shared helpers and the template (PLAYBOOK §5), then
@@ -85,7 +85,7 @@ short markdown: a `##` headline with one emoji, a table or bullets, no paragraph
    selection, page creation, publish or polling; they live in `kc-helpers.ts` and already work. Spend
    effort on the component's field names and assertions. A first spec should take minutes, not an hour:
    if a helper selector fails, fix it in `kc-helpers.ts` and say so in your report so the pack copy is updated.
-3b. **Spec details.** For a `multi-tenant-component-create` card follow the playbook's §5:
+3b. **Spec details.** For a `multi-tenant-component-create` ticket follow the playbook's §5:
    a committed `e2e/components/<kebab>.e2e.ts` in the tenant frontend repo ONLY when that
    repo already has a Playwright runner; otherwise run the flow live, keep the screenshots,
    and put the proposed spec in your report without committing it. The flow the spec
@@ -95,21 +95,21 @@ short markdown: a `##` headline with one emoji, a table or bullets, no paragraph
    playbook supplies the spec template.
 4. **Run it.** Capture a screenshot per AC at desktop/tablet/mobile for UI ACs. Commit the *spec* to the PR
    branch (when the repo has a runner), but **never commit the images to it**: they go to the side branch below.
-   For a `multi-tenant-component-create` card the reviewer must SEE the feature on the PR. Run the
+   For a `multi-tenant-component-create` ticket the reviewer must SEE the feature on the PR. Run the
    spec with `KC_SHOTS_DIR=~/.kiro/kiro-commander/runs/<item_id>-shots` (its tagged steps shoot
    Strapi with the fields filled, after publish, then the frontend at desktop and mobile, then
    the same for each variant). Then publish them (this pushes the `kc-evidence` side branch and leaves the PR
    branch, its worktree and `dev` untouched):
    `bash scripts/qa-shots.sh --worktree <frontend worktree> --shots "$KC_SHOTS_DIR" --card <item_id> > <table.md>`,
    then `gh pr comment <frontend pr> --repo <owner/name> --body-file <table.md>`. Put the image URLs from the table
-   (`https://github.com/<repo>/raw/<sha>/<card>/<head>/NN-….png`) in each AC's `evidence`. No runner → run the same
+   (`https://github.com/<repo>/raw/<sha>/<ticket>/<head>/NN-….png`) in each AC's `evidence`. No runner → run the same
    flow live with a throwaway script outside the repo and publish the shots the same way. Each QA round (after a
    rebuild) gets its own folder, named by the PR head, so earlier rounds stay visible.
    Never shoot the login form, and look at each image before posting: no tokens or `.env` values.
 5. **Test-gap check** on the Builder's diff: every AC → an asserting file:line, or a
    witnessed gap. A High gap with no test is a Fail → bounce.
-6. **Pass** → tick the PR's AC proof lines, then write the handoff and move the card:
-   `python3 scripts/handoff.py --config-name <card.config> write <item_id> --file -` with
+6. **Pass** → tick the PR's AC proof lines, then write the handoff and move the ticket:
+   `python3 scripts/handoff.py --config-name <ticket.config> write <item_id> --file -` with
    `{"from": "qa", "to": "human", "summary": …, "result": "pass", "acs": [{"ac": …, "result":
    "pass", "evidence": [<paths/urls>]}], "local_tests": "<exact command to re-run>",
    "stack": {"name": "<item_id>", "logs": "~/.kiro/kiro-commander/stacks/<item_id>/"},

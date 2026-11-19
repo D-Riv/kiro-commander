@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""plan.py — post the approval plan for a card in one fixed, readable layout.
+"""plan.py — post the approval plan for a ticket in one fixed, readable layout.
 
   plan.py [--config-name N | --config P] post <id> --file <path|-> [--playbook <name>] [--data-source collection|search|filter]
   plan.py check --file <path|->            validate only (exit 2 with what is missing)
@@ -13,7 +13,7 @@ add sections (`--playbook`): `multi-tenant-component-update` also needs "What ex
 says BREAKING needs a "Migration" section too. `--data-source collection|filter|search` adds a "Data source" section; for `search` the
 "Where it goes" names the route instead of a content type.
 `post` wraps the body with the plan marker, the revision number and the reply instructions, then
-comments it on the card through board.py. Refuses after 3 revisions. stdlib only.
+comments it on the ticket through board.py. Refuses after 3 revisions. stdlib only.
 """
 from __future__ import annotations
 import argparse, re, subprocess, sys
@@ -91,14 +91,14 @@ def main(argv: list[str]) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check")
     c.add_argument("--file", required=True)
-    c.add_argument("--playbook", help="the card's playbook, for the sections it adds")
-    c.add_argument("--data-source", choices=DATA_SOURCES, help="the card's content_source (collection, search and filter add a Data source section)")
+    c.add_argument("--playbook", help="the ticket's playbook, for the sections it adds")
+    c.add_argument("--data-source", choices=DATA_SOURCES, help="the ticket's content_source (collection, search and filter add a Data source section)")
     c.add_argument("--revision", type=int, default=1)
     p = sub.add_parser("post")
     p.add_argument("item_id")
     p.add_argument("--file", required=True)
-    p.add_argument("--playbook", help="the card's playbook (e.g. multi-tenant-component-update), for the sections it adds")
-    p.add_argument("--data-source", choices=DATA_SOURCES, help="the card's content_source (collection, search and filter add a Data source section)")
+    p.add_argument("--playbook", help="the ticket's playbook (e.g. multi-tenant-component-update), for the sections it adds")
+    p.add_argument("--data-source", choices=DATA_SOURCES, help="the ticket's content_source (collection, search and filter add a Data source section)")
     a = ap.parse_args(argv)
     cfg = (["--config-name", a.config_name] if a.config_name else []) + (["--config", a.config] if a.config else [])
     try:
@@ -109,7 +109,7 @@ def main(argv: list[str]) -> int:
             return 0
         revision = approval.decide(approval.fetch(cfg, a.item_id))["revision"] + 1
         if revision > approval.MAX_REVISIONS + 1:
-            raise PlanError(f"already {approval.MAX_REVISIONS} revisions: set the card Blocked and ask the user in chat")
+            raise PlanError(f"already {approval.MAX_REVISIONS} revisions: set the ticket Blocked and ask the user in chat")
         validate(body, revision, a.playbook, a.data_source)
     except PlanError as e:
         print(f"plan: {e}", file=sys.stderr)

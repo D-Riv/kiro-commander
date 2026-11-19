@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""tenants.py — which repo is which tenant's frontend, and which board a tenant's cards go on.
+"""tenants.py — which repo is which tenant's frontend, and which board a tenant's tickets go on.
 
   tenants.py [--root DIR]                      JSON {code: {"repo": owner/name, "board": config, "path": local dir}}
-  tenants.py board <code[,code...]> [--root DIR]   the board (config name) for a card: that tenant's own board;
+  tenants.py board <code[,code...]> [--root DIR]   the board (config name) for a ticket: that tenant's own board;
                                                    several tenants or an unknown one -> the workspace default
 
 The mapping is what `onboard.py --architecture multi-tenant --tenant aplus=owner/repo ...` recorded in the workspace
@@ -37,7 +37,7 @@ def resolve(root: Path) -> dict:
 
 
 def board_for(root: Path, codes: list[str]) -> str | None:
-    """The tenant's own board when the card is for exactly one known tenant, else the workspace default."""
+    """The tenant's own board when the ticket is for exactly one known tenant, else the workspace default."""
     b = reg.load_bindings(root) or {}
     known = resolve(root)
     if len(codes) == 1 and known.get(codes[0], {}).get("board"):

@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""intake.py — turn a Storybook URL (or component name) into a ready `multi-tenant-component-create` card.
+"""intake.py — turn a Storybook URL (or component name) into a ready `multi-tenant-component-create` ticket.
 
   intake.py resolve <url|Name> [--tenant aplus|primax|primax,aplus] [--storybook DIR]
       JSON: tenant, component (real PascalCase), source folder, and the files to read.
   intake.py draft   <url|Name> [--tenant …] [--ac "extra criterion"]… [--create] [--force] [--config-name N]
-      prints the card (title + body). With --create it files it on the board via board.py.
+      prints the ticket (title + body). With --create it files it on the board via board.py.
   intake.py wired   <Name>
       JSON: where the component already exists (Strapi schema, BFF, each tenant frontend) on each repo's base branch.
   intake.py update  <Name> --tenant T --change "what to change" [--ac …]… [--create] [--force] [--config-name N]
-      the same draft/create flow for an UPDATE card (`multi-tenant-component-update`): no Storybook URL needed; refuses
+      the same draft/create flow for an UPDATE ticket (`multi-tenant-component-update`): no Storybook URL needed; refuses
       a component that isn't wired anywhere yet (that is a new component).
 
 The Storybook story id lowercases the name (`tenants-advisors-plus-components-featurecards--default`),
 so the real name is looked up in the component folders under `<storybook>/src/components/molecules/`.
---create refuses when any board already has a card for the component (use --force to override).
+--create refuses when any board already has a ticket for the component (use --force to override).
 Nothing else is guessed: an unknown or ambiguous name exits 2 with the candidates. stdlib only.
 """
 from __future__ import annotations
@@ -73,7 +73,7 @@ def resolve(text: str, tenant_arg: str | None, sb: Path) -> dict:
     folders = {t: find_component(sb, t, slug) for t in tenants}
     names = {d.name for d in folders.values()}
     if len(names) != 1:
-        raise IntakeError(f"the component is named differently per tenant: {sorted(names)}; file one card per tenant")
+        raise IntakeError(f"the component is named differently per tenant: {sorted(names)}; file one ticket per tenant")
     files = []
     for d in folders.values():
         files += [str(p) for p in sorted(d.rglob("*")) if p.is_file() and p.suffix in (".tsx", ".ts", ".scss")]
@@ -122,7 +122,7 @@ def draft(r: dict, extra_ac: list[str], content_source: str = "static") -> dict:
             f"| **Layers** | Strapi → BFF → {frontends} (Build checks `dev` and changes only what is missing) |\n"
             f"| **Merge order** | Strapi → BFF → Frontend |\n"
             + (f"| **Content comes from** | {CONTENT_FROM[content_source]} |\n" if content_source in CONTENT_FROM else "") + "\n"
-            f"### 📋 Card spec (read by the pipeline)\n```yaml\nplaybook: multi-tenant-component-create\ntenant: {r['tenant']}\n"
+            f"### 📋 Ticket spec (read by the pipeline)\n```yaml\nplaybook: multi-tenant-component-create\ntenant: {r['tenant']}\n"
             f"component: {r['component']}\nsource: {r['source']}\n"
             + (f"content_source: {content_source}\n" if content_source != "static" else "") + "```\n\n"
             "### ✅ Acceptance criteria\n" + "\n".join(f"- [ ] {a}" for a in acs) + "\n\n"
@@ -205,7 +205,7 @@ def draft_update(component: str, tenant: str, change: str, extra_ac: list[str], 
             f"| **Already wired in** | {', '.join(here) or 'nothing found'} |\n"
             f"| **Other tenants using it** | {', '.join(c for c in found['consumers'] if c not in codes) or 'none found'} |\n"
             + (f"| **Content comes from** | {CONTENT_FROM[content_source]} |\n" if content_source in CONTENT_FROM else "") + "\n"
-            f"### 📋 Card spec (read by the pipeline)\n```yaml\nplaybook: multi-tenant-component-update\ntenant: {tenant}\n"
+            f"### 📋 Ticket spec (read by the pipeline)\n```yaml\nplaybook: multi-tenant-component-update\ntenant: {tenant}\n"
             f"component: {component}\nchange: {change}\n" + (f"content_source: {content_source}\n" if content_source != "static" else "") + "```\n\n"
             "### ✅ Acceptance criteria\n" + "\n".join(f"- [ ] {a}" for a in acs) + "\n\n"
             + (f"> Note: {', '.join(missing)} doesn't render this component yet, so this update also adds it there.\n\n" if missing else "")
@@ -226,7 +226,7 @@ def create(card: dict, component: str, cfg: list[str], force: bool, scan: list[s
         dupes = [c for c in json.loads(_board([*scan, "list-all"]) or "[]")
                  if re.search(rf"\b{re.escape(component)}\b", c.get("name") or c.get("title") or "")]
         if dupes:
-            raise IntakeError("a card for this component already exists: "
+            raise IntakeError("a ticket for this component already exists: "
                               + ", ".join(f"#{c.get('item_id')} ({c.get('config')})" for c in dupes)
                               + ". Use --force to file another.")
     return json.loads(_board([*cfg, "create-card", card["title"], card["body"]]) or "{}")
@@ -304,7 +304,7 @@ def main(argv: list[str]) -> int:
             scan = ["--config", a.config] if a.config else []  # list-all spans every board unless pinned to one file
             name = a.config_name
             if not scan and not name:
-                # A tenant's cards live on that tenant's own board; several tenants (or none known) use the workspace default.
+                # A tenant's tickets live on that tenant's own board; several tenants (or none known) use the workspace default.
                 import tenants
                 root = reg.find_workspace_root() or Path.cwd()
                 name = tenants.board_for(root, r["tenant"].split(","))

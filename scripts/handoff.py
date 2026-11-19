@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""handoff.py — the structured note one lane leaves for the next, stored on the card.
+"""handoff.py — the structured note one lane leaves for the next, stored on the ticket.
 
 Lanes run as separate agents with no shared memory, so everything the next lane needs
-is written to the card as ONE comment: a readable header line plus a fenced JSON block.
+is written to the ticket as ONE comment: a readable header line plus a fenced JSON block.
 It lives on the board, not in a worktree, so it survives stop/run, worktree cleanup and
 a different machine, and you can read it on the issue.
 
@@ -65,7 +65,7 @@ def validate_review(p: dict, need) -> None:
             if isinstance(r["score"], bool) or not isinstance(r["score"], int) or not 1 <= r["score"] <= 5:
                 raise HandoffError(f"repo_scores[{i}].score must be an integer 1-5, got {r['score']!r}")
         if scores and p.get("score") != min(r["score"] for r in scores):
-            raise HandoffError("score must be the lowest repo score (each repo is reviewed separately; the card is as good as its weakest repo)")
+            raise HandoffError("score must be the lowest repo score (each repo is reviewed separately; the ticket is as good as its weakest repo)")
     if result in ("approved", "bounced", "merged"):
         score = p.get("score")
         if isinstance(score, bool) or not isinstance(score, int) or not 1 <= score <= 5:
@@ -124,7 +124,7 @@ LANE_ICON = {"build": "🔨", "qa": "🧪", "review": "🔍"}
 RESULT_ICON = {"pass": "✅", "fail": "❌", "approved": "✅", "merged": "🎉", "bounced": "↩️", "human-gated": "🛑", "blocked": "⛔", "skipped": "⏭️"}
 NEXT = {"qa": "QA starts an isolated stack from these branches and tests the whole flow end to end.",
         "review": "Review reads every PR (your /self-review, one repo at a time) and scores it before QA spends a stack on it.",
-        "build": "Build picks the card up again and fixes the items above; Review then scores it again, and QA tests it once it is a 5.",
+        "build": "Build picks the ticket up again and fixes the items above; Review then scores it again, and QA tests it once it is a 5.",
         "done": "Nothing left to do."}
 HUMAN_NEXT = {"pass": "**Your turn.** Code review scored 5/5 and the end-to-end test passed. Read the PRs, then reply `approved` on this "
                       "issue to merge them (Strapi, then BFF, then Frontend), or `not approved: <what to change>` to send it back."}
@@ -198,7 +198,7 @@ def render(p: dict) -> str:
     out.append(f"**Next:** {next_step(p)}")
     js = json.dumps(p, indent=2, ensure_ascii=False)
     out.append(f"<details><summary>Machine-readable handoff (read by the next lane)</summary>\n\n```json\n{js}\n```\n\n</details>")
-    out.append(f"<sub>{MARKER} v{p.get('v', VERSION)} · card #{p.get('item_id', '?')} · {p.get('at', '')}</sub>")
+    out.append(f"<sub>{MARKER} v{p.get('v', VERSION)} · ticket #{p.get('item_id', '?')} · {p.get('at', '')}</sub>")
     return "\n\n".join(out) + "\n"
 def _plain(body: str) -> str:
     """Monday returns HTML; GitHub returns markdown. Reduce both to plain text."""
@@ -252,14 +252,14 @@ def read(cfg_args, item_id, frm=None, to=None) -> dict | None:
 
 
 def count(cfg_args, item_id, frm=None, result=None) -> int:
-    """How many handoffs on the card match (e.g. build handoffs = how many times it has been built)."""
+    """How many handoffs on the ticket match (e.g. build handoffs = how many times it has been built)."""
     card = json.loads(_board(cfg_args, ["get-card", str(item_id)]) or "{}")
     hits = (parse(u.get("body") or "") for u in card.get("updates") or [])
     return sum(1 for h in hits if h and (not frm or h["from"] == frm) and (not result or h.get("result") == result))
 
 
 def main(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(description="Write or read the structured lane handoff on a card.")
+    ap = argparse.ArgumentParser(description="Write or read the structured lane handoff on a ticket.")
     ap.add_argument("--config-name")
     ap.add_argument("--config")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -297,7 +297,7 @@ def main(argv: list[str]) -> int:
 
     h = read(cfg_args, a.item_id, a.frm, a.to)
     if not h:
-        print("handoff: no matching handoff on this card", file=sys.stderr)
+        print("handoff: no matching handoff on this ticket", file=sys.stderr)
         return 3
     print(json.dumps(h, indent=2, ensure_ascii=False))
     return 0

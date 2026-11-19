@@ -17,12 +17,12 @@ section is out of date and out of bounds. The rules come from the BFF steering d
 populate path or touches a cache key, and `docs/contracts/DATA-GOVERNANCE.md` for renames and removals. The scenario list
 below (the hand edits that guide describes) is the checklist; the generator is not used for any row of it.
 
-## Card spec
+## Ticket spec
 ```yaml
 playbook: multi-tenant-component-update
 tenant: aplus            # the frontend(s) to change; other tenants that use the component are checked, not changed
 component: ComparisonBox
-change: add an optional footnote under each card
+change: add an optional footnote under each ticket
 content_source: collection   # only when the component is not static; see ../multi-tenant-component-create/DYNAMIC.md
 ```
 No Storybook URL is needed. If the change comes from the UI library (a new prop or variant), check what the pinned and the
@@ -36,7 +36,7 @@ Read `origin/<base>` of each repo, never the checked-out branch (non-negotiable:
 1. `python3 scripts/intake.py wired <Component>` lists where it lives; open every file it names, in full: the Strapi component
    JSON, the BFF model, accessor, GraphQL type, transform, populate path and contract doc, and each tenant frontend's section,
    adapter, fragment and tests. Also find the existing e2e spec (`e2e/components/<kebab>.e2e.ts`) if there is one.
-   If `wired` reports `dynamic`, or the card has a `content_source:`, read `../multi-tenant-component-create/DYNAMIC.md`. Changing the
+   If `wired` reports `dynamic`, or the ticket has a `content_source:`, read `../multi-tenant-component-create/DYNAMIC.md`. Changing the
    shared content-feed item shape or a `type` enum is an update to a contract all tenants use: put it under Impact, keep it
    additive unless approved as breaking, and post the plan with `--data-source <kind>`.
 2. Write down today's behaviour: fields, defaults, enum values, nullability, what is populated, what the frontend does with null.
@@ -58,13 +58,13 @@ Read `origin/<base>` of each repo, never the checked-out branch (non-negotiable:
 | Remove a field | **BREAKING.** Deprecate first (`DATA-GOVERNANCE.md`); never remove in the same change that stops using it |
 
 ### 1. The approval gate
-Same as the base playbook §1: post the plan with `python3 scripts/plan.py --config-name <card.config> post <item_id>
+Same as the base playbook §1: post the plan with `python3 scripts/plan.py --config-name <ticket.config> post <item_id>
 --playbook multi-tenant-component-update --file -` (it refuses a plan missing a required section). It needs the base sections
 (Summary, Where it goes, Strapi schema, GraphQL contract, Frontend, Versions, Risks), where "Strapi schema" and "GraphQL
 contract" show **only the delta**, plus two sections for an update:
 - **What exists now:** a table, one row per layer: *what is there today* (files) → *what changes*.
 - **Impact:** the classification (ADDITIVE, FIX or **BREAKING**, in capitals); every tenant that consumes the component
-  (grep each frontend's `SectionsFields` fragment on the base branch) and whether it is unaffected or needs its own card;
+  (grep each frontend's `SectionsFields` fragment on the base branch) and whether it is unaffected or needs its own ticket;
   whether content already published for this component keeps rendering (new fields optional and defaulted, nothing newly
   required, nulls handled); and the contract change-log entry you will write.
 - **If the change is BREAKING**, say so in Impact, put **BREAKING** in the first line of the Summary, and add a `## Migration`

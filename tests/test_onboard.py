@@ -108,7 +108,7 @@ class Onboard(tp.Preflight):
         self.assertEqual({r["slug"]: r["kind"] for r in d["repos"]}["acme/aplus-fe"], "other")
         args = ("--architecture", "multi-tenant", "--tenant", "aplus=acme/aplus-fe", "--tenant", "primax=primax-fe")
         out = self.onboard(*args).stdout
-        self.assertIn("tenant aplus: frontend acme/aplus-fe, cards are filed on board 'aplus-fe'", out)
+        self.assertIn("tenant aplus: frontend acme/aplus-fe, tickets are filed on board 'aplus-fe'", out)
         self.assertIn("dry run", out)
         self.assertNotIn("architecture", self.bindings(), "a dry run writes nothing")
         self.onboard(*args, "--write")

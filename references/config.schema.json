@@ -52,8 +52,8 @@
       }
     },
 
-    "require_spec": { "type": "boolean", "default": true, "description": "Only cards carrying a non-empty spec are buildable; others in the queue are skipped." },
-    "approval_reply": { "type": "string", "default": "approved", "description": "The word on a card comment that unblocks the one human gate." },
+    "require_spec": { "type": "boolean", "default": true, "description": "Only tickets carrying a non-empty spec are buildable; others in the queue are skipped." },
+    "approval_reply": { "type": "string", "default": "approved", "description": "The word on a ticket comment that unblocks the one human gate." },
     "base_branch": { "type": "string", "default": "dev", "description": "Branch feature branches are cut from." },
 
     "repos": {

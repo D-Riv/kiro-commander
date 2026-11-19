@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""approval.py — the plan-approval gate: wait for the human's verdict on a card.
+"""approval.py — the plan-approval gate: wait for the human's verdict on a ticket.
 
   approval.py [--config-name N | --config P] check <id> [--gate plan|final]
   approval.py [--config-name N | --config P] wait  <id> [--gate plan|final] [--timeout 1800] [--interval 20]
 
-Two gates use the same verdict words. `plan` (default): the verdict is read from the card's comments AFTER the
-newest plan comment (the one carrying the marker `kc-plan` or, on older cards, `APPROVAL NEEDED`). `final`: the
+Two gates use the same verdict words. `plan` (default): the verdict is read from the ticket's comments AFTER the
+newest plan comment (the one carrying the marker `kc-plan` or, on older tickets, `APPROVAL NEEDED`). `final`: the
 human's last word after the code review scored 5/5 AND QA passed; the verdict is read after the newest QA handoff
 whose result is `pass` (the one addressed to the person). The words are:
   a line that is exactly `approved`                       -> approved
@@ -15,7 +15,7 @@ whose result is `pass` (the one addressed to the person). The words are:
 The newest verdict wins. Prints one JSON object {state: approved|rejected|pending, reason, revision}
 where `revision` counts plan comments (1 = first plan). Exit: 0 approved · 4 rejected · 5 timed out
 (still pending) · 2 board error. `wait` polls so the orchestrator resumes the moment you reply on
-the card. stdlib only.
+the ticket. stdlib only.
 """
 from __future__ import annotations
 import argparse, json, re, subprocess, sys, time
@@ -51,7 +51,7 @@ def _rejection(body: str) -> str | None:
 
 
 def _is_final_gate(body: str) -> bool:
-    """QA passed on code that was reviewed 5/5: the card is waiting for the human."""
+    """QA passed on code that was reviewed 5/5: the ticket is waiting for the human."""
     h = handoff.parse(body)
     return bool(h and h.get("from") == "qa" and h.get("to") == "human" and h.get("result") == "pass")
 
@@ -64,7 +64,7 @@ def decide(updates: list[dict], gate: str = "plan") -> dict:
     start = plans[-1] + 1 if plans else 0
     verdict = {"state": "pending", "reason": "", "revision": revision}
     if gate == "final" and not plans:
-        return verdict  # QA hasn't passed yet, so an early "approved" on the card means nothing
+        return verdict  # QA hasn't passed yet, so an early "approved" on the ticket means nothing
     for b in bodies[start:]:
         # a plan comment quotes "reply approved", never a bare line, so bot text can't approve
         reason = _rejection(b)
@@ -73,7 +73,7 @@ def decide(updates: list[dict], gate: str = "plan") -> dict:
         elif _is_approved(b):
             verdict.update(state="approved", reason="")
     if gate == "plan" and verdict["state"] == "rejected" and revision >= MAX_REVISIONS:
-        verdict["reason"] += f"  [revision cap {MAX_REVISIONS} reached: set the card Blocked for a human]"
+        verdict["reason"] += f"  [revision cap {MAX_REVISIONS} reached: set the ticket Blocked for a human]"
     return verdict
 
 

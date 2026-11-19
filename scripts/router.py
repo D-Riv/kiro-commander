@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""router.py — grade a kiro-commander card easy / medium / hard, stdlib only.
+"""router.py — grade a kiro-commander ticket easy / medium / hard, stdlib only.
 
 Ported in spirit from super-board's cheap model router. The orchestrator pipes a
-card JSON (from monday.py) in on stdin, or passes it as argv[1]; this prints the
+ticket JSON (from monday.py) in on stdin, or passes it as argv[1]; this prints the
 grade. The orchestrator maps grade + run flag to a subagent `model`:
 
                  easy        medium      hard
@@ -55,7 +55,7 @@ def main(argv: list[str]) -> None:
     try:
         card = json.loads(raw)
     except json.JSONDecodeError:
-        print("router.py: expected a card JSON on argv[1] or stdin", file=sys.stderr)
+        print("router.py: expected a ticket JSON on argv[1] or stdin", file=sys.stderr)
         sys.exit(2)
     if isinstance(card, list):  # list-ready returns an array; grade the first
         card = card[0] if card else {}

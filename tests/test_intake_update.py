@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Offline test of the UPDATE side of scripts/intake.py: finding where a component is already wired (by name, on each
-repo's base branch) and drafting/filing an update card that needs no Storybook URL.
+repo's base branch) and drafting/filing an update ticket that needs no Storybook URL.
     python3 tests/test_intake_update.py
 """
 import hashlib
@@ -83,7 +83,7 @@ class Update(tp.Preflight):
                 self.assertEqual(d["consumers"], ["aplus"])
                 self.assertEqual(d["layers"]["strapi"]["base"], "dev")
 
-    def test_a_component_in_strapis_dynamic_folder_is_flagged_and_its_update_card_says_where_content_comes_from(self):
+    def test_a_component_in_strapis_dynamic_folder_is_flagged_and_its_update_ticket_says_where_content_comes_from(self):
         d = json.loads(self.run_py("wired", "PostFeed").stdout)
         self.assertTrue(d["dynamic"])
         self.assertFalse(json.loads(self.run_py("wired", "ComparisonBox").stdout)["dynamic"])
@@ -106,7 +106,7 @@ class Update(tp.Preflight):
         g(self.ws / "cms", "add", "-A"); g(self.ws / "cms", "commit", "-q", "-m", "wip")
         self.assertFalse(json.loads(self.run_py("wired", "OnlyHere").stdout)["wired"])
 
-    def test_update_card_needs_no_storybook_and_lands_on_the_tenants_board(self):
+    def test_update_ticket_needs_no_storybook_and_lands_on_the_tenants_board(self):
         r = self.run_py("update", "comparison-box", "--tenant", "aplus", "--change", "add an optional footnote under each card",
                         "--ac", "The footnote is hidden when empty", "--create")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -136,7 +136,7 @@ class Update(tp.Preflight):
                 self.assertEqual(r.returncode, 2, r.stdout)
                 self.assertIn(msg, r.stderr)
 
-    def test_a_second_open_card_for_the_component_is_refused_unless_forced(self):
+    def test_a_second_open_ticket_for_the_component_is_refused_unless_forced(self):
         env_issues = json.dumps([{"number": 5, "title": "ComparisonBox update (aplus): earlier", "body": "", "url": "u", "labels": [{"name": "status:in-progress"}]}])
         self.env["KC_ISSUES"] = env_issues
         r = self.run_py("update", "ComparisonBox", "--tenant", "aplus", "--change", "x", "--create")

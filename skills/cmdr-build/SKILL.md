@@ -2,38 +2,38 @@
 name: cmdr-build
 description: >-
   Build lane of the kiro-commander pipeline (ported from super-board's super-build,
-  MIT). Takes one Monday Ready card into its own git worktree off the base branch,
+  MIT). Takes one Monday Ready ticket into its own git worktree off the base branch,
   makes the smallest safe change test-first (TDD, ponytail simplest-first, official
-  docs before any third-party surface), opens a DRAFT PR, and moves the card to In Review (code review comes before QA).
+  docs before any third-party surface), opens a DRAFT PR, and moves the ticket to In Review (code review comes before QA).
   It NEVER merges — merges go through the Review lane's SHA-pinned merge gate. When
-  the card names a playbook, it loads playbooks/<name>/PLAYBOOK.md and follows that
+  the ticket names a playbook, it loads playbooks/<name>/PLAYBOOK.md and follows that
   contract instead of a generic build. Invoked by the kiro-commander orchestrator via
-  kiro-cli's `subagent` tool, one card at a time.
+  kiro-cli's `subagent` tool, one ticket at a time.
 ---
 
 # cmdr-build — Build lane
 
 You are a **worker**, launched by the kiro-commander orchestrator for exactly ONE
-card. Do the card's work, open a draft PR, hand it to QA, and exit. You never merge,
-never touch another card, never move a card to Done.
+ticket. Do the ticket's work, open a draft PR, hand it to QA, and exit. You never merge,
+never touch another ticket, never move a ticket to Done.
 
 ## Inputs the orchestrator hands you
 
-- `item_id` — the card id.
-- `card` JSON (from `board.py get-card`): name, spec field, acceptance criteria, and a
-  `config` field naming the board this card lives on.
-- `base_branch` — the card board's base branch. **Each repo has its own:** for every repo you touch run
+- `item_id` — the ticket id.
+- `ticket` JSON (from `board.py get-card`): name, spec field, acceptance criteria, and a
+  `config` field naming the board this ticket lives on.
+- `base_branch` — the ticket board's base branch. **Each repo has its own:** for every repo you touch run
   `python3 ~/.kiro/skills/kiro-commander/scripts/base_branch.py <repo-dir>` (it prints `dev`, or the repo's default
   branch such as `main` when it has no `dev`, and says why on stderr). Cut from it, and open the PR into it.
 - `model` — already selected by the router; you run as whatever you were spawned as.
 
-**Board calls:** every `board.py` command below acts on this card's board — pass
-`--config-name <card.config>` (e.g. `board.py --config-name <card.config> set-status …`)
+**Board calls:** every `board.py` command below acts on this ticket's board — pass
+`--config-name <ticket.config>` (e.g. `board.py --config-name <ticket.config> set-status …`)
 whenever the workspace binds more than one board. With a single board it is
 auto-selected and the flag may be omitted. The examples below omit it for brevity.
 
 ## Dashboard events (one line at each end)
-The live dashboard shows which agent is working on which card. First thing, tell it you
+The live dashboard shows which agent is working on which ticket. First thing, tell it you
 started; last thing (on every exit: pass, fail, blocked), tell it you finished:
 `python3 ~/.kiro/skills/kiro-commander/scripts/dashboard.py event start --card <item_id> --lane build --summary "<5 words>"`
 and `… event finish --card <item_id> --lane build --summary "<outcome>"`. Never let a failure
@@ -44,14 +44,14 @@ here stop your work.
    (no extra "picked this up" comment: the dashboard and the final handoff say it)
 2. **Worktree off the base branch.** Create an isolated worktree (guard-worktree-path
    enforces it stays inside the pack's worktree root). Branch name `cmdr/<slug>-<item_id>`
-   unless the card's playbook sets its own naming (read step 3 first; it wins).
-3. **Playbook check.** If the card's spec field has `playbook: <name>`, run
+   unless the ticket's playbook sets its own naming (read step 3 first; it wins).
+3. **Playbook check.** If the ticket's spec field has `playbook: <name>`, run
    `python3 ~/.kiro/skills/kiro-commander/scripts/playbooks.py check <name>` (exit 1 prints the playbooks that exist), then read
    `playbooks/<name>/PLAYBOOK.md` and follow it verbatim — it owns the file contract,
    the approval gate, the build order and its branch naming. A named playbook with no
-   file is a typo or a stale name: set the card `Blocked` and exit — do not fall back to
+   file is a typo or a stale name: set the ticket `Blocked` and exit — do not fall back to
    a generic build. No playbook → generic build (step 4).
-4. **Docs before outside-tool code.** If the card touches a third-party API/SDK, an
+4. **Docs before outside-tool code.** If the ticket touches a third-party API/SDK, an
    upgrade, or auth/billing, read the CURRENT official docs for that exact surface
    and version first. Cite them as `Docs:` bullets in the PR body. No outside tool →
    `Docs: none needed`.
@@ -67,13 +67,13 @@ here stop your work.
    the six sections (Summary, What Changed, How to Test, Affected Files / Areas, Related, Checklist) filled from the
    real diff (`git log --oneline <base>..HEAD`, `git diff <base>..HEAD --stat`), no bracketed placeholders left, a
    title under 70 characters, and a branch named with `-` and ending in `-dr`. Put `Docs: …` under What Changed.
-   Related has `Refs <card url>` (`Closes #<n>` only when the issue is in this repo), the sibling PRs and the merge
+   Related has `Refs <ticket url>` (`Closes #<n>` only when the issue is in this repo), the sibling PRs and the merge
    order. Tick only the checklist items you can confirm from the diff or your own logs. Write the body to a file,
    then `python3 scripts/pr_lint.py --title "<title>" --body-file <file> --branch <branch>` must say it matches before
    you run `gh pr create --draft --base <base> --assignee @me --title "<title>" --body-file <file>`.
-8. **Hand off.** Write the handoff QA starts from (it renders as the one readable "build done" comment with a PR table and the checks; do not post a second prose summary), then move the card:
+8. **Hand off.** Write the handoff QA starts from (it renders as the one readable "build done" comment with a PR table and the checks; do not post a second prose summary), then move the ticket:
    ```bash
-   python3 scripts/handoff.py --config-name <card.config> write <item_id> --file - <<'JSON'
+   python3 scripts/handoff.py --config-name <ticket.config> write <item_id> --file - <<'JSON'
    {"from": "build", "to": "review", "summary": "<one line>", "tenant": "<aplus|primax|->",
     "repos": [{"repo": "<owner/name>", "role": "<strapi|bff|frontend|…>", "branch": "<branch>",
                "worktree": "<absolute path>", "pr": <number>, "head": "<sha>"}],
@@ -86,16 +86,16 @@ here stop your work.
    gate removes it once the PR is merged (`merge_gate.sh` → `cleanup-wt.py --managed-only`).
    Commit everything: a worktree with uncommitted changes is kept. Exit.
 
-When the card's spec has a `content_source:` other than static, post the plan with `plan.py post --data-source <that value>`
+When the ticket's spec has a `content_source:` other than static, post the plan with `plan.py post --data-source <that value>`
 and follow the playbook's DYNAMIC.md.
 ## Lifecycle (revise the plan — the human replied `not approved: …`)
 The orchestrator hands you the reviewer's reason. Re-run only the discovery the reason touches, update the
 plan, and post it with `plan.py post` including a **What changed** section that quotes the reason.
 Write nothing to any repo. Report event `finish` with "plan revised, awaiting approval" and exit.
 ## Lifecycle (rebuild: Review scored it below 5, QA failed it, or the person rejected it)
-The card comes back to you as **In Progress** with a handoff addressed to you. Each time round, you fix, Review scores
+The ticket comes back to you as **In Progress** with a handoff addressed to you. Each time round, you fix, Review scores
 the code again, QA tests it once it is a 5, and the loop ends only when QA passes and the person approves.
-1. Read what you were sent: `python3 scripts/handoff.py --config-name <card.config> read <item_id> --to build`.
+1. Read what you were sent: `python3 scripts/handoff.py --config-name <ticket.config> read <item_id> --to build`.
    Review's findings (each with an id and file:line, scored 1-4, per repo) or QA's failing ACs (expected, actual, repro). If the
    newest comments are a person's `not approved: <reason>` after a 5/5, that reason is the work: treat it as a
    **must** finding. Also read each PR's review comments.
@@ -108,17 +108,17 @@ the code again, QA tests it once it is a 5, and the loop ends only when QA passe
 ## Hard rules (ported from super-build)
 - **Secrets are not yours to see.** Install packages with `python3 ~/.kiro/skills/kiro-commander/scripts/npm_secure.py install|ci` (never a bare `npm`): it passes the
   token saved by `kc env` to npm and scrubs it from the output. Never print, echo, search for or ask the user for
-  a token; if an install fails for a missing token, set the card Blocked and say "run `kc env`".
+  a token; if an install fails for a missing token, set the ticket Blocked and say "run `kc env`".
 
 - **Never merge.** The Review lane owns merge, through the gate, pinned to the SHA
   it reviewed.
-- **Never invent scope** beyond the card's acceptance criteria. If the card needs
+- **Never invent scope** beyond the ticket's acceptance criteria. If the ticket needs
   product/design/security judgment, set status `Blocked` with a one-paragraph reason
   and the exact decision needed, then exit — do not guess.
-- **Never edit the acceptance criteria** to make a card look done.
+- **Never edit the acceptance criteria** to make a ticket look done.
 - **Draft PRs only.** GitHub never auto-merges a draft; the Review lane runs
   `gh pr ready` as the first merge step.
-- Report back only on the card (Monday comments) — you have no authority over the
+- Report back only on the ticket (Monday comments) — you have no authority over the
   board beyond this one item.
 
 ## Skills this lane uses

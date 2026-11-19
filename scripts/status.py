@@ -12,9 +12,9 @@ defined in references/status.md. A model COULD hand-draw this, but the token-by-
 box drawing is slow and error-prone; this does it in one Python pass.
 
 What it does:
-  1. Run `board.py list-all` (aggregating every bound config) → cards with a `state`.
-  2. For Blocked cards, run `board.py get-card` to read the newest comment's reason tag.
-  3. Derive in-flight workers from the board itself (cards in In Progress / In Review
+  1. Run `board.py list-all` (aggregating every bound config) → tickets with a `state`.
+  2. For Blocked tickets, run `board.py get-card` to read the newest comment's reason tag.
+  3. Derive in-flight workers from the board itself (tickets in In Progress / In Review
      are the live lanes — there is no dispatcher manifest in this port).
   4. Print the locked template.
 
@@ -53,7 +53,7 @@ COLLAPSED_TAIL = {
     "Backlog": "(queued, collapsed)",
     "Done": "(merged, collapsed)",
 }
-# Which lanes count as "a worker is on this card right now". Human Review is waiting on YOU, not a worker.
+# Which lanes count as "a worker is on this ticket right now". Human Review is waiting on YOU, not a worker.
 INFLIGHT_STATES = ("In Progress", "In Review", "QA")
 LANE_GLYPH = {"In Progress": "🔨", "QA": "🧪", "In Review": "🔍", "Human Review": "👤"}
 LANE_ROLE = {"In Progress": "Builder ", "QA": "Tester  ", "In Review": "Reviewer"}
@@ -208,14 +208,14 @@ def main(argv: list[str]) -> int:
 
     cards = json.loads(_board(["list-all"], config_name) or "[]")
 
-    # Group by lane. A card without a `state` (shouldn't happen) lands in Backlog.
+    # Group by lane. A ticket without a `state` (shouldn't happen) lands in Backlog.
     by_state: dict[str, list[dict]] = {s: [] for s in BOARD_ORDER}
     for c in cards:
         by_state.setdefault(c.get("state", "Backlog"), []).append(c)
     for s in by_state:
         by_state[s].sort(key=lambda x: str(_card_number(x)), reverse=True)
 
-    # Blocked reason tags: newest comment per blocked card.
+    # Blocked reason tags: newest comment per blocked ticket.
     reasons: dict[str, str] = {}
     for it in by_state.get("Blocked", []):
         reasons[_card_number(it)] = _board_getcard(it, config_name)
@@ -226,7 +226,7 @@ def main(argv: list[str]) -> int:
     # ── header ──
     boards_bound = sorted({c.get("config", "?") for c in cards}) or ([config_name] if config_name else ["(none)"])
     total = len(cards)
-    print(f"📊 kiro-commander · {total} card(s) across {len(boards_bound)} board(s)")
+    print(f"📊 kiro-commander · {total} ticket(s) across {len(boards_bound)} board(s)")
     print("─" * 80)
     print(f"boards: {', '.join(boards_bound)}")
     print()
@@ -239,7 +239,7 @@ def main(argv: list[str]) -> int:
     print()
     print("▎Workers  (from board state)")
     if not inflight:
-        print("   (idle — no card in In Progress, In Review or QA)")
+        print("   (idle — no ticket in In Progress, In Review or QA)")
     else:
         for state, c in inflight:
             print(f"   {LANE_GLYPH[state]} {LANE_ROLE[state]}  #{_card_number(c)}  {state}  ·  {_card_title(c)}")
@@ -276,8 +276,8 @@ def main(argv: list[str]) -> int:
 
 
 def _board_getcard(card: dict, default_config: str | None) -> str:
-    """Newest comment/update body for a blocked card, for reason-tag extraction.
-    Targets the card's own board (its `config` tag) when the workspace binds many."""
+    """Newest comment/update body for a blocked ticket, for reason-tag extraction.
+    Targets the ticket's own board (its `config` tag) when the workspace binds many."""
     cfg_name = card.get("config") or default_config
     out = _board(["get-card", str(card.get("item_id") or card.get("number"))], cfg_name)
     try:

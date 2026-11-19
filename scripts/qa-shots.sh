@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# qa-shots.sh — publish a card's QA screenshots for the PR WITHOUT committing them to the PR branch.
+# qa-shots.sh — publish a ticket's QA screenshots for the PR WITHOUT committing them to the PR branch.
 #
 #   qa-shots.sh --worktree <frontend PR worktree> --shots <dir of .png> --card <item id>
 #               [--repo owner/name] [--no-push]
@@ -8,7 +8,7 @@
 # branch of the same repo (`kc-evidence`, an orphan branch that shares no history with dev). The PR branch, its
 # worktree and its diff are never touched, and nothing ever merges into dev. The script prints a markdown table
 # whose links are pinned to the evidence commit's sha, ready for `gh pr comment <pr> --body-file -`.
-#   <card>/<PR head sha>/NN-<step>.png on the evidence branch: each QA round gets its own folder.
+#   <ticket>/<PR head sha>/NN-<step>.png on the evidence branch: each QA round gets its own folder.
 # --no-push builds the commit locally in a temp clone and only prints (tests). KC_EVIDENCE_BRANCH renames the branch.
 # Exit codes: 0 ok · 64 usage · 70 failed (no shots, no GitHub remote, push failed)
 set -euo pipefail
@@ -26,7 +26,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$WT" ] && [ -n "$SHOTS" ] && [ -n "$CARD" ] || die "needs --worktree --shots --card" 64
-case "$CARD" in *[!A-Za-z0-9._-]*|.|..) die "card id must be letters, digits, . _ -" 64 ;; esac
+case "$CARD" in *[!A-Za-z0-9._-]*|.|..) die "ticket id must be letters, digits, . _ -" 64 ;; esac
 [ -d "$SHOTS" ] || die "no shots dir $SHOTS"
 URL=$(git -C "$WT" remote get-url origin 2>/dev/null || true)
 [ -n "$URL" ] || die "$WT has no origin remote"
@@ -53,12 +53,12 @@ NAME=$(git -C "$WT" config user.name 2>/dev/null || echo kiro-commander)
 MAIL=$(git -C "$WT" config user.email 2>/dev/null || echo kiro-commander@users.noreply.github.com)
 git -C "$EV" add -- "$DEST"
 git -C "$EV" diff --cached --quiet || git -C "$EV" -c "user.name=$NAME" -c "user.email=$MAIL" commit -q \
-  -m "📸 [qa] card $CARD: evidence for $HEAD7" -m "Screenshots only. This branch shares no history with the base branch and is never merged."
+  -m "📸 [qa] ticket $CARD: evidence for $HEAD7" -m "Screenshots only. This branch shares no history with the base branch and is never merged."
 if [ "$PUSH" = 1 ]; then
   git -C "$EV" push -q origin "$EVB" 2>/dev/null || die "could not push the $EVB branch to $URL (does your login have write access?)"
 fi
 SHA=$(git -C "$EV" rev-parse HEAD)
-echo "### QA evidence · card $CARD · PR head \`$HEAD7\`"
+echo "### QA evidence · ticket $CARD · PR head \`$HEAD7\`"
 echo
 echo "| Step | Screenshot |"
 echo "|---|---|"

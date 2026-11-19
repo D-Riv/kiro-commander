@@ -14,11 +14,11 @@
 #                 [--repo <owner/name>] [--repo-dir <PR worktree or checkout>]
 #                 [--config-name <name> | --config <path>] [--human-approved]
 #
-# --human-approved: a person gave the final approval on the card (after the Review lane scored it 5/5),
+# --human-approved: a person gave the final approval on the ticket (after the Review lane scored it 5/5),
 #   so the size cap and keyword human-gate are skipped. The head pin and verify_commands still apply.
 #
-# Config: the card's board config from the registry (~/.kiro/kiro-commander/configs/),
-#   picked by --config-name (the card's `config` field), else --config <path>, else the
+# Config: the ticket's board config from the registry (~/.kiro/kiro-commander/configs/),
+#   picked by --config-name (the ticket's `config` field), else --config <path>, else the
 #   single config bound to the workspace that contains --repo-dir. Keys read:
 #   .merge_policy { auto_max_lines, human_keywords[] }, .verify_commands { "<owner/name>": "<cmd>" }
 #
@@ -72,7 +72,7 @@ if len(names) == 1:
     print(reg.config_path(names[0])); sys.exit(0)
 if not names:
     sys.exit(f"no workspace bound for {where} — run onboard, or pass --config-name")
-sys.exit(f"workspace binds {len(names)} configs ({', '.join(names)}) — pass --config-name <card.config>")
+sys.exit(f"workspace binds {len(names)} configs ({', '.join(names)}) — pass --config-name <ticket.config>")
 PY
 )" || { echo "merge_gate: cannot resolve the board config — refusing" >&2; exit 2; }
 fi
@@ -89,9 +89,9 @@ if [[ "$actual_head" != "$EXPECT_HEAD" ]]; then
   exit 6
 fi
 
-# 2. Human-gate policy: size + keywords (money/auth/schema). Skipped when a person already approved on the card.
+# 2. Human-gate policy: size + keywords (money/auth/schema). Skipped when a person already approved on the ticket.
 if [[ -n "$HUMAN_OK" ]]; then
-  echo "merge_gate: human approval recorded on the card, so the size and keyword policy is skipped for PR #$PR"
+  echo "merge_gate: human approval recorded on the ticket, so the size and keyword policy is skipped for PR #$PR"
 else
   auto_max="$(cfg "print(d.get('merge_policy',{}).get('auto_max_lines',400))")"
   changed="$(gh pr view "$PR" ${repo_arg[@]+"${repo_arg[@]}"} --json additions,deletions -q '.additions + .deletions')"

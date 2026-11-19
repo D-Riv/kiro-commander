@@ -2,7 +2,7 @@
 """GitHub Issues board provider for kiro-commander — uses the `gh` CLI, stdlib only.
 
 The super-board-native backend, rebuilt behind the same provider contract as the
-Monday provider so a card is a GitHub ISSUE and the pipeline status is a LABEL. Works
+Monday provider so a ticket is a GitHub ISSUE and the pipeline status is a LABEL. Works
 with plain GitHub Issues — no GitHub Projects board required. `gh` must be
 authenticated (`gh auth status`); the repo comes from config.repo (owner/name) or the
 current directory's default remote.
@@ -94,8 +94,8 @@ def list_ready(cfg: dict) -> list:
 
 def list_all(cfg: dict) -> list:
     """Every open issue in the pipeline — i.e. carrying a status:* label — grouped
-    for the status snapshot. Each card gets a `state`: the human lane name (Backlog /
-    In Progress / QA / In Review / Human Review / Done / Blocked) from its status label. A card
+    for the status snapshot. Each ticket gets a `state`: the human lane name (Backlog /
+    In Progress / QA / In Review / Human Review / Done / Blocked) from its status label. A ticket
     with NO status:* label is not ours and is skipped — so a repo's generic `blocked`
     or `enhancement` labels never leak into the board. Unlike list_ready this does
     NOT filter by spec: status shows the real board, not just the buildable queue."""
@@ -118,7 +118,7 @@ def list_all(cfg: dict) -> list:
         card = _issue_to_card(issue, cfg)
         status_label = next((n for n in card["labels"] if n.startswith(STATUS_PREFIX)), None)
         if status_label is None:
-            continue  # not a pipeline card
+            continue  # not a pipeline ticket
         card["state"] = label_to_state.get(status_label, "Backlog")
         cards.append(card)
     return cards
@@ -179,7 +179,7 @@ def set_status(cfg: dict, item_id: str, label: str) -> dict:
 
 
 def create_card(cfg: dict, name: str, spec: str) -> dict:
-    """File a new backlog card = create an issue with the spec in its body (after
+    """File a new backlog ticket = create an issue with the spec in its body (after
     the spec_marker so list_ready parses it) and the queue label applied.
     `gh issue create` has no --json; it prints the new issue URL to stdout."""
     queue = _labels(cfg)["queue"]

@@ -5,14 +5,14 @@ Driven by scripts/board.py, which loads config.json and dispatches to this modul
 five functions. Requires MONDAY_API_TOKEN in the environment (never printed/logged).
 
 Provider contract (every board provider exposes these, returning plain data):
-  list_ready(cfg)              -> list[card dict]
-  get_card(cfg, item_id)       -> card dict (with "updates")
+  list_ready(cfg)              -> list[ticket dict]
+  get_card(cfg, item_id)       -> ticket dict (with "updates")
   comment(cfg, item_id, text)  -> {"ok": True, "ref": <update id>}
   set_status(cfg, item_id, lbl)-> {"ok": True, "item_id": ..., "status": lbl}
   check_approval(cfg, item_id) -> {"approved": bool, "scanned_updates": int}
   create_card(cfg, name, spec) -> {"ok": True, "item_id": ..., "url": ...}
 
-A card dict is {item_id, name, status, spec, columns}. Raises ProviderError on any
+A ticket dict is {item_id, name, status, spec, columns}. Raises ProviderError on any
 failure so board.py owns the exit code.
 """
 from __future__ import annotations
@@ -100,7 +100,7 @@ def _item_to_card(item: dict, cfg: dict) -> dict:
 
 
 def _subitem_to_card(sub: dict, parent: dict, cfg: dict) -> dict:
-    """Map a subitem (its own item, on the subitem board) to a card using the
+    """Map a subitem (its own item, on the subitem board) to a ticket using the
     subitem column ids. Carries its own board_id so set_status targets it correctly."""
     sub_cfg = cfg.get("subitems", {})
     sub_cols = sub_cfg.get("columns", {})
@@ -143,9 +143,9 @@ def list_ready(cfg: dict) -> list:
     status_col = cfg["columns"]["status"]
     sub_status_col = cfg.get("subitems", {}).get("columns", {}).get("status", "status")
     include_subitems = cfg.get("include_subitems", False)
-    # A card is only buildable when it carries a spec. This lets the queue column
-    # hold admin/non-dev cards safely — they are skipped, not attempted — and only
-    # cards you deliberately write a spec on drain. Set require_spec:false to opt out.
+    # A ticket is only buildable when it carries a spec. This lets the queue column
+    # hold admin/non-dev tickets safely — they are skipped, not attempted — and only
+    # tickets you deliberately write a spec on drain. Set require_spec:false to opt out.
     require_spec = cfg.get("require_spec", True)
     cards, cursor = [], None
 
@@ -240,7 +240,7 @@ def get_card(cfg: dict, item_id: str) -> dict:
     data = _gql(query, {"ids": [str(item_id)]})
     items = data.get("items") or []
     if not items:
-        raise ProviderError(f"no card with item_id {item_id}")
+        raise ProviderError(f"no ticket with item_id {item_id}")
     card = _item_to_card(items[0], cfg)
     card["updates"] = items[0].get("updates", [])
     return card
@@ -297,7 +297,7 @@ def set_status(cfg: dict, item_id: str, label: str) -> dict:
 
 
 def create_card(cfg: dict, name: str, spec: str) -> dict:
-    """File a new backlog card = create a top-level item with the spec in the spec
+    """File a new backlog ticket = create a top-level item with the spec in the spec
     column and the queue Status label set, so list_ready picks it up."""
     board = str(cfg["board_id"])
     col_vals = {

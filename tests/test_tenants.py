@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline test of scripts/tenants.py and of /kc add filing a card on the tenant's own board.
+"""Offline test of scripts/tenants.py and of /kc add filing a ticket on the tenant's own board.
     python3 tests/test_tenants.py
 """
 import json
@@ -79,7 +79,7 @@ class Tenants(unittest.TestCase):
         r = self.run_py("tenants.py", "board", "aplus")
         self.assertEqual(r.returncode, 2)
 
-    def test_add_files_a_card_on_the_tenants_own_board(self):
+    def test_add_files_a_ticket_on_the_tenants_own_board(self):
         self.bind()
         r = self.run_py("intake.py", "draft", "FeatureCards", "--tenant", "primax", "--storybook", str(self.ws / "storybook-app"), "--create")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -89,7 +89,7 @@ class Tenants(unittest.TestCase):
         r = self.run_py("intake.py", "draft", "FeatureCards", "--tenant", "aplus", "--storybook", str(self.ws / "storybook-app"), "--create", "--force")
         self.assertEqual(json.loads((self.t / "created.json").read_text())["repo"], "acme/advisorsplus-app-fe")
 
-    def test_a_card_for_both_tenants_goes_on_the_default_board_and_says_why(self):
+    def test_a_ticket_for_both_tenants_goes_on_the_default_board_and_says_why(self):
         self.bind()
         r = self.run_py("intake.py", "draft", "FeatureCards", "--tenant", "aplus,primax", "--storybook", str(self.ws / "storybook-app"), "--create")
         self.assertIn("the default board: more than one tenant", r.stdout)

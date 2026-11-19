@@ -13,7 +13,7 @@
 #   stack.sh down --name <id>                  stop everything `up` started; keeps logs
 #   stack.sh status --name <id>
 #
-# <dir> is a PR worktree, or the main checkout for a layer the card didn't change.
+# <dir> is a PR worktree, or the main checkout for a layer the ticket didn't change.
 # up prints the URLs and writes <run>/stack.env for the e2e spec (KC_FRONTEND_URL,
 # KC_STRAPI_URL, KC_BRANCH_*). Run dir: ~/.kiro/kiro-commander/stacks/<id>/.
 # Ports: KC_STACK_STRAPI_PORT / KC_STACK_BFF_PORT / KC_STACK_FE_PORT / KC_STACK_REDIS_PORT.

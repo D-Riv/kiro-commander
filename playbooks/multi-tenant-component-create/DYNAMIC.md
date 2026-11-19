@@ -2,7 +2,7 @@
 
 Read by both `multi-tenant-component-create` (create) and `multi-tenant-component-update`. The first question for any component
 is **where its content comes from**, because that decides what Strapi holds, what the BFF serves and what the frontend does.
-The card records the answer as `content_source:`; `scripts/classify.py` makes a first guess from the Storybook source and the
+The ticket records the answer as `content_source:`; `scripts/classify.py` makes a first guess from the Storybook source and the
 person confirms it at intake. Build re-checks it in the plan ("Data source" section).
 
 | `content_source` | What editors do in Strapi | Where the cards/results come from | Examples |

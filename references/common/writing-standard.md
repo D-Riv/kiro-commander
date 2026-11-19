@@ -108,7 +108,7 @@ Each block closes with `<!-- /sb:<name> -->`.
 > 🔴 Merged with a failing check: `e2e-mobile` · CI budget block; local suite green 42/42, truth 91/100
 ```
 
-**Status card** — a GitHub alert, one line:
+**Status ticket** — a GitHub alert, one line:
 
 | State | Alert | Line |
 |---|---|---|

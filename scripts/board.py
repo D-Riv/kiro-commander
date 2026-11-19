@@ -3,17 +3,17 @@
 
 The lanes call THIS, never a provider directly:
   python3 scripts/board.py list-ready
-  python3 scripts/board.py list-all               (every card by state — for status)
+  python3 scripts/board.py list-all               (every ticket by state — for status)
   python3 scripts/board.py get-card <id>
   python3 scripts/board.py comment <id> <text...>
   python3 scripts/board.py set-status <id> <label>
   python3 scripts/board.py check-approval <id>
-  python3 scripts/board.py create-card <name> <spec...>   (cmdr-collect files cards)
+  python3 scripts/board.py create-card <name> <spec...>   (cmdr-collect files tickets)
 
 Config comes from the per-workspace registry (see config_paths.py): a workspace
 binds one or more NAMED configs. `list-ready` AGGREGATES across every bound
-config and tags each card with its `config` name, so one cycle drains the whole
-workspace. The single-card verbs act on one config: it is auto-selected when the
+config and tags each ticket with its `config` name, so one cycle drains the whole
+workspace. The single-ticket verbs act on one config: it is auto-selected when the
 workspace binds exactly one, else pass `--config-name <name>`.
 
 Overrides (before the verb):
@@ -103,12 +103,12 @@ def _call(cfg: dict, verb: str, rest: list):
 
 
 def _pick_one(cfgs: list) -> dict:
-    """A single-card verb needs ONE config. Auto-select when unambiguous."""
+    """A single-ticket verb needs ONE config. Auto-select when unambiguous."""
     if len(cfgs) == 1:
         return cfgs[0]
     names = ", ".join(c.get("_name", "?") for c in cfgs)
     _die(f"workspace binds {len(cfgs)} configs ({names}) — pass "
-         f"--config-name <name> to say which board this card is on", 2)
+         f"--config-name <name> to say which board this ticket is on", 2)
 
 
 def main(argv: list) -> None:
@@ -142,7 +142,7 @@ def main(argv: list) -> None:
     cfgs = _configs_for(cfg_path, cfg_name)
 
     if verb in ("list-ready", "list-all"):
-        # Aggregate across every bound config; tag each card with its source.
+        # Aggregate across every bound config; tag each ticket with its source.
         cards = []
         for c in cfgs:
             for card in _call(c, verb, rest):
@@ -151,7 +151,7 @@ def main(argv: list) -> None:
         print(json.dumps(cards, indent=2))
         return
 
-    # Single-card verbs act on exactly one config.
+    # Single-ticket verbs act on exactly one config.
     result = _call(_pick_one(cfgs), verb, rest)
     print(json.dumps(result, indent=2))
 

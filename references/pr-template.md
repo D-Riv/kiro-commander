@@ -7,7 +7,7 @@ placeholder. `scripts/pr_lint.py` checks the title, the sections and the branch 
 Rules (from `/to-pr`):
 - Title: concise, imperative, under 70 characters (`<type>(<scope>): <summary>`).
 - Branch: `-` as the separator, never `/`, and always ending in `-dr` (`feature-this-feature-dr`).
-- Affected Files / Areas comes from `git diff --stat`. Related lists the card (`Refs <card url>`; `Closes #n` only when the
+- Affected Files / Areas comes from `git diff --stat`. Related lists the ticket (`Refs <ticket url>`; `Closes #n` only when the
   issue is in the same repo), the sibling PRs and the merge order.
 - Tick a checklist item only when you can confirm it from the diff, the logs or the QA evidence. Leave
   the ones that need a person (UI matches the design, behaves as described) unticked until QA or the human confirms.
@@ -39,7 +39,7 @@ List all key areas touched by this PR:
 ## 📍 Related Pull Request, Issues, or Tickets
 - Related #[GitHub pull request number]
 - Closes #[GitHub issue number]
-- Linked to board card: [Card title](https://github.com/owner/repo/issues/123)
+- Linked to board ticket: [Ticket title](https://github.com/owner/repo/issues/123)
 
 ## ✅ Checklist
 

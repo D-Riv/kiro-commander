@@ -1,14 +1,14 @@
 ---
 name: cmdr-intake
 description: >-
-  Intake: turns "I want X built" into a ready board card. Shows the numbered list of playbooks (or recognises the
-  right one from what the user gave, e.g. a Storybook URL), follows that playbook's INTAKE.md to draft the card with
+  Intake: turns "I want X built" into a ready board ticket. Shows the numbered list of playbooks (or recognises the
+  right one from what the user gave, e.g. a Storybook URL), follows that playbook's INTAKE.md to draft the ticket with
   specific acceptance criteria, shows the draft, and files it on confirmation. Offers a plain task with no playbook
-  as option 0. Use when the user says "kc add", "add a card", "file a card for <thing>", "add <storybook url>", or
+  as option 0. Use when the user says "kc add", "add a ticket", "file a ticket for <thing>", "add <storybook url>", or
   "kiro-commander add".
 ---
-# cmdr-intake — pick a playbook, draft the card, file it
-You are the orchestrator doing board work, not product work: you help the user write ONE card and file it. You never
+# cmdr-intake — pick a playbook, draft the ticket, file it
+You are the orchestrator doing board work, not product work: you help the user write ONE ticket and file it. You never
 write code and never start a run. All commands run from the workspace root.
 ## 1. Which playbook?
 - `python3 ~/.kiro/skills/kiro-commander/scripts/playbooks.py list` prints the numbered menu (each playbook's purpose,
@@ -22,8 +22,8 @@ write code and never start a run. All commands run from the workspace root.
 - **0 = a plain task** (no playbook): see below.
 - `python3 scripts/playbooks.py show <name>` gives a playbook's files; its `intake` file is your script for the next step.
 ## 2. Follow that playbook's INTAKE.md
-Read `playbooks/<name>/INTAKE.md` and follow it exactly: it says what to ask for, which commands draft and file the card,
-and which board it lands on. The card it files carries `playbook: <name>` in its spec, which is how the Build lane knows
+Read `playbooks/<name>/INTAKE.md` and follow it exactly: it says what to ask for, which commands draft and file the ticket,
+and which board it lands on. The ticket it files carries `playbook: <name>` in its spec, which is how the Build lane knows
 which playbook to run. Always show the draft and get a clear **yes** before filing, and file it once.
 ## 0. A plain task (no playbook)
 Ask, in one short message: a one-line title; what should change and where (repo, files or behaviour); and the
@@ -31,7 +31,7 @@ acceptance criteria (offer 2-4 you can infer, each a thing a reviewer can check)
 description plus an `Acceptance criteria` checklist (`- [ ] …`); no `playbook:` line. Say which board it goes on (the
 default board unless the user names one: `python3 scripts/board.py --config-name <board> create-card "<title>" "<body>"`
 files it), show the draft, and file it only after a clear yes. Build then does the smallest safe change for those
-criteria, and the card goes through the same Review → QA → your approval loop.
+criteria, and the ticket goes through the same Review → QA → your approval loop.
 ## Hard rules
-- Never edit an existing issue; never move a card out of Backlog.
-- Never put a secret in a card.
+- Never edit an existing issue; never move a ticket out of Backlog.
+- Never put a secret in a ticket.

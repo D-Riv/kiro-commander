@@ -229,7 +229,7 @@ ARCHITECTURES = ("multi-tenant", "single", "shared-board")
 
 
 def set_architecture(root: Path, arch: str, tenant_args: list[str], default: str | None, write: bool) -> None:
-    """Record how this workspace is laid out, so cards land on the right board and the playbook knows which repo is
+    """Record how this workspace is laid out, so tickets land on the right board and the playbook knows which repo is
     which tenant's frontend. Boards must already be bound (onboard each board repo first)."""
     b = reg.load_bindings(root)
     if not b or not b.get("configs"):
@@ -258,14 +258,14 @@ def set_architecture(root: Path, arch: str, tenant_args: list[str], default: str
     elif tenant_args:
         _die(f"--tenant only applies to --architecture multi-tenant, not {arch}", 2)
     elif not default:
-        _die(f"{arch} needs --default <board>: the board (repo) cards are filed on", 2)
+        _die(f"{arch} needs --default <board>: the board (repo) tickets are filed on", 2)
     if arch == "multi-tenant" and default in out.get("tenants", {}):
         default = out["tenants"][default]["board"]  # a tenant code is accepted too: it means that tenant's board
     if default not in b["configs"]:
         _die(f"--default must be a board, i.e. a config name, not a tenant code: one of {', '.join(b['configs'])}", 2)
     print(f"architecture: {arch}")
     for code, t in (out.get("tenants") or {}).items():
-        print(f"  tenant {code}: frontend {t['repo']}, cards are filed on board '{t['board']}'")
+        print(f"  tenant {code}: frontend {t['repo']}, tickets are filed on board '{t['board']}'")
     print(f"  default board: {default}")
     if not write:
         print("(dry run: rerun with --write to save)")
@@ -440,7 +440,7 @@ def onboard_github(repo, ensure_labels=False, root=None, base="dev"):
 def _choose_default(names: list[str]) -> str:
     if len(names) == 1:
         return names[0]
-    print("\nWhich config is the DEFAULT (used when a card doesn't name one)?")
+    print("\nWhich config is the DEFAULT (used when a ticket doesn't name one)?")
     for i, n in enumerate(names, 1):
         print(f"  {i}) {n}")
     while True:
@@ -556,10 +556,10 @@ def main(argv):
     p.add_argument("--make-default", action="store_true", help="make this board the workspace default")
     p.add_argument("--architecture", choices=ARCHITECTURES,
                    help="record how the workspace is laid out (after the boards are onboarded): multi-tenant (needs --tenant), "
-                        "single (one app) or shared-board (several repos, one board); then cards go on the right board")
+                        "single (one app) or shared-board (several repos, one board); then tickets go on the right board")
     p.add_argument("--tenant", action="append", default=[], metavar="CODE=owner/repo",
                    help="with --architecture multi-tenant: a tenant's code and its frontend repo, e.g. aplus=acme/advisorsplus-app-fe (repeatable)")
-    p.add_argument("--default", help="with --architecture: the board (config name) used when a card doesn't name one")
+    p.add_argument("--default", help="with --architecture: the board (config name) used when a ticket doesn't name one")
     p.add_argument("--detect-verify", action="store_true",
                    help="only (re)scan this workspace's repos and add missing verify_commands to its bound configs")
     args = p.parse_args(argv)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline test of the card states: the seven GitHub status labels map to board states and back, an older
+"""Offline test of the ticket states: the seven GitHub status labels map to board states and back, an older
 config that still says `status:dev-testing` keeps working as Done, and Monday maps the same names.
     python3 tests/test_states.py
 """
@@ -61,7 +61,7 @@ class Github(unittest.TestCase):
         self.assertEqual(github.set_status(cfg, "1", "Done")["status"], "status:dev-testing")
         self.assertEqual(github.set_status(cfg, "1", "Dev Testing")["status"], "status:dev-testing")  # the old lane text
 
-    def test_a_card_without_a_status_label_is_not_ours(self):
+    def test_a_ticket_without_a_status_label_is_not_ours(self):
         self.issues = [{"number": 1, "title": "t", "body": "", "url": "u", "labels": [{"name": "bug"}]}]
         self.assertEqual(github.list_all({"labels": {}}), [])
 

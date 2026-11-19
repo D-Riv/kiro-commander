@@ -1,6 +1,6 @@
 # Playbook: multi-tenant-component-create — Storybook → Strapi → BFF → Next.js
 
-A card tagged `playbook: multi-tenant-component-create` takes one **existing Storybook
+A ticket tagged `playbook: multi-tenant-component-create` takes one **existing Storybook
 component** and wires it through the multi-tenant stack: Strapi schema → Go BFF →
 tenant Next.js frontend(s). The Build lane (`cmdr-build`) loads this file and follows
 it instead of a generic build. It has exactly ONE human gate.
@@ -37,7 +37,7 @@ The older `storybook-to-strapi`, `strapi-to-bff` and `bff-to-frontend` skills ar
 **not used**. They predate these rules: they hardcode component lists, have no
 `required` rule, no types regeneration, no search allowlist and no test requirement.
 
-## Card spec field
+## Ticket spec field
 
 ```
 playbook: multi-tenant-component-create
@@ -54,9 +54,9 @@ content_source: collection | search | filter   # only when not static; see DYNAM
 
 A story URL `tenants-advisors-plus-…` means `aplus`; `tenants-primax-…` means `primax`.
 **Which repo is a tenant's frontend** is whatever onboarding recorded: run `python3 ~/.kiro/skills/kiro-commander/scripts/tenants.py`
-for `{code: {repo, board, path}}`; the table above is the fallback for a workspace onboarded before that. A card lives on its
-tenant's own board (the frontend repo's issues), and **the card's board never decides which repos get PRs**: `tenant:` does.
-The shared layers (Strapi, BFF, Storybook) get a PR whenever the component needs one, whichever board the card is on.
+for `{code: {repo, board, path}}`; the table above is the fallback for a workspace onboarded before that. A ticket lives on its
+tenant's own board (the frontend repo's issues), and **the ticket's board never decides which repos get PRs**: `tenant:` does.
+The shared layers (Strapi, BFF, Storybook) get a PR whenever the component needs one, whichever board the ticket is on.
 All repos are siblings under `<ws>`: `storybook-app`, `strapi-mt-be-app`,
 `bff-api-layer`, and the frontend(s). **Base branch: `dev`, or the repo's default branch (`main`) where a repo has
 no `dev`.** Resolve it per repo with `python3 ~/.kiro/skills/kiro-commander/scripts/base_branch.py <repo-dir>`; wherever
@@ -71,7 +71,7 @@ Each one has caused a review Must Fix or a rework. The Review lane checks them.
    selector field is named **`type`**; props that together pick a layout become one
    combined enum. Enum values start with a letter and are plain spaced English.
    8+ flat fields → nest; reuse `shared.*` after `ls`-ing what exists. *(component-authoring-ux, R2)*
-2. **No `required: true`** on any field, nested component or relation unless the card
+2. **No `required: true`** on any field, nested component or relation unless the ticket
    says that exact field must be required. This overrides the steering. A `default`
    is fine. Don't make a field effectively required either (no silently dropping an
    item over one blank field). Check:
@@ -117,7 +117,7 @@ checked-out branch.** The main checkouts are often on unrelated feature branches
 a plain `ls` or `grep` lies. Use `git -C <repo> fetch origin dev`, then
 `git ls-tree`, `git grep <pattern> origin/dev -- <path>` and `git show origin/dev:<file>`.
 
-**Kind first.** Run `python3 scripts/classify.py <Component> --tenant <code>` (or read the card's `content_source:`). When it is
+**Kind first.** Run `python3 scripts/classify.py <Component> --tenant <code>` (or read the ticket's `content_source:`). When it is
 `collection`, `search` or `filter`, read `DYNAMIC.md` (same folder) and follow it: reuse the existing `dynamic.*` Strapi component
 and the shared BFF feed/search queries before building anything new, and add a "Data source" section to the plan
 (`plan.py post … --data-source <kind>`).
@@ -127,13 +127,13 @@ already have it; another tenant starts consuming it). Only layers that change ge
 branch and PR. Record the UI-library versions: pinned in each frontend, latest
 published (`npm view tenara-ui-components version`), and the `storybook-app` source version.
 
-If the card is really a change to an existing component (not a new one), it belongs to the
+If the ticket is really a change to an existing component (not a new one), it belongs to the
 `multi-tenant-component-update` playbook (hand edits only; never the BFF's update generator or its guide's script section).
 
 ### 1. The approval gate (the one human stop)
 Write nothing to any repo yet. Write the plan as markdown with these `##` sections, in this
 order, then post it with `plan.py` (it validates the sections, adds the revision number and the
-reply instructions, and comments it on the card). Keep it scannable: tables for fields, short
+reply instructions, and comments it on the ticket). Keep it scannable: tables for fields, short
 bullets, no walls of prose.
 1. **Summary**: what changes in one short paragraph, the tenants, and the deliverable (one draft PR
    per changed repo into `dev`, merge order Strapi → BFF → Frontend). Say which layers change and
@@ -143,25 +143,25 @@ bullets, no walls of prose.
    `Single type api::home.home → dynamic zone sections`; say which zones it is NOT added to and
    why. Add where an editor finds it ("Content Manager → Page → Add a component → Comparison Box").
 3. **Strapi schema**: a table per component (field, type, default, notes), enum values ↔ story names,
-   shared components reused, preview shape. State "no required fields" unless the card says otherwise.
+   shared components reused, preview shape. State "no required fields" unless the ticket says otherwise.
 4. **GraphQL contract**: the types, which fields are nullable, which defaults the BFF supplies.
 5. **Frontend**: the files/adapter that change per tenant.
 6. **Versions**: UI library pinned / published / source per tenant.
 7. **Risks** and anything unverified. From the second plan on, add **What changed** first: quote the
    reviewer's reason and say what you changed in answer.
 ```bash
-python3 scripts/plan.py --config-name <card.config> post <item_id> --file - <<'MD'
+python3 scripts/plan.py --config-name <ticket.config> post <item_id> --file - <<'MD'
 ## Summary …
 MD
 ```
 `plan.py` exits 2 and posts nothing if a section is missing or "Where it goes" lacks a content-type
-uid and a dynamic zone: fix the plan and post again. Leave the card in **In Progress**, then exit
+uid and a dynamic zone: fix the plan and post again. Leave the ticket in **In Progress**, then exit
 with the status "awaiting approval" (the orchestrator waits for the reply, see `references/run.md`).
-The human answers on the card:
+The human answers on the ticket:
 - `approved` on its own line: resume. `git fetch` and re-run the discovery checks that time could
   have changed before writing anything.
 - `not approved: <reason>` (or `changes: <reason>`): do NOT build. Re-read the reason, fix the plan,
-  and post it again with `plan.py` (revision 2, 3). Revision 4 is refused: set the card Blocked and
+  and post it again with `plan.py` (revision 2, 3). Revision 4 is refused: set the ticket Blocked and
   ask the user in chat.
 ### 2. Branches
 
@@ -186,7 +186,7 @@ non-negotiables. Gate each layer before starting the next:
 diff. Report "lint unavailable"; never claim it passed.
 
 **Self-correct** a failing gate up to **3 focused attempts** on the same error. If it
-is still red, stop and set the card **Blocked** with the exact error.
+is still red, stop and set the ticket **Blocked** with the exact error.
 
 #### Frontend dependency prep (do this first, before writing files)
 
@@ -197,7 +197,7 @@ resolves from cache and hides this; a fresh worktree exposes it. The cause is to
 reachability, not worktrees, lockfiles or `.npmrc` resolution. kiro-commander never
 reads or stores the token; it only requires it to be present.
 
-1. **Preflight.** If `${FONTAWESOME_NPM_TOKEN}` is empty, STOP and set the card
+1. **Preflight.** If `${FONTAWESOME_NPM_TOKEN}` is empty, STOP and set the ticket
    Blocked. Do not attempt the install:
    ```
    FONTAWESOME_NPM_TOKEN is not set. The frontends depend on FontAwesome Pro packages.
@@ -218,7 +218,7 @@ reads or stores the token; it only requires it to be present.
    newer published one has it: `npm install tenara-ui-components@<x.y.z> --save-exact`,
    then `npm install`; `git diff package-lock.json` should touch only that package.
    Confirm with `grep` in `node_modules/tenara-ui-components/dist/components/…/*.d.ts`.
-   **No published version has it → set the card Blocked** ("needs a Storybook
+   **No published version has it → set the ticket Blocked** ("needs a Storybook
    release"). That is a library publish, not a code error.
 
 ### 4. Self-review before pushing
@@ -252,10 +252,10 @@ first. The flow is the same whether or not a spec gets committed:
 fields filled and after Publish (desktop only), then the frontend section at desktop (1440) and
 mobile (390), for the first add and for every variant switch. QA runs `scripts/qa-shots.sh`, which pushes them
 to a side branch of the frontend repo (`kc-evidence`, an orphan branch with no shared history), under
-`<card>/<PR head sha>/`, and prints a table of raw links pinned to that commit, which QA posts as a PR comment.
+`<ticket>/<PR head sha>/`, and prints a table of raw links pinned to that commit, which QA posts as a PR comment.
 **The images are never committed to the PR branch, so they are not in the PR's diff and never reach `dev`.**
 GitHub has no supported command-line way to attach an image to a comment, so a side branch is the cheapest place to
-host them; the branch can be deleted once the card is Done (the images in old comments then stop loading).
+host them; the branch can be deleted once the ticket is Done (the images in old comments then stop loading).
 Limits to report honestly: this checks representative edits, not every field. A
 component that embeds a form can't prove "edit takes effect" until
 `tickets/form-edit-stale-page-cache.md` is fixed; mark that part "not verified".
@@ -284,7 +284,7 @@ collected by `npm run test` (Vitest's default glob), and any `.ts` importing the
   Strapi, the BFF and the frontend running), so keep `test:e2e` out of the default CI run.
 - **Runner absent:** do **not** add the spec or the runner to this PR. Run the same flow
   live, keep the screenshots, and include the proposed spec in the QA report. Write
-  "committed spec: skipped, no e2e runner" on the card.
+  "committed spec: skipped, no e2e runner" on the ticket.
 
 ### 6. Draft PRs and hand-off
 
@@ -292,19 +292,19 @@ One **draft** PR per changed repo into that repo's base branch. Title `<type>(<s
 (`feat`, `fix`, `refactor`), under 70 characters. The body is the owner's `/to-pr` template, exactly
 (`references/pr-template.md`: Summary, What Changed, How to Test, Affected Files / Areas, Related, Checklist), and the
 branch ends in `-dr`. `scripts/pr_lint.py` must pass before `gh pr create --draft`, and Review re-runs it.
-Reference the card (`Refs <card url>`; use `Closes #<n>` only when the card is an
+Reference the ticket (`Refs <ticket url>`; use `Closes #<n>` only when the ticket is an
 issue in that same repo). Cross-link the sibling PRs and state the merge order:
 **Strapi → BFF → Frontend**. Say what was verified and what was not. Don't tick
 "Functionality behaves as described" without a live round trip. Then write the build → qa
 handoff (`scripts/handoff.py`, cmdr-build step 8): one `repos` entry per changed repo with its
 worktree, branch and PR, the gate results from §3, and `tenant`. QA builds its stack from it.
-Then `board.py set-status <item_id> "In Review"`. The card runs Review → QA → you. Review reads each repo's PR with
+Then `board.py set-status <item_id> "In Review"`. The ticket runs Review → QA → you. Review reads each repo's PR with
 your `/self-review` and scores every repo 1-5 *before* any end-to-end test; below 5 comes back to you as findings
 (cmdr-build "rebuild") and Review scores again. Only at 5 does QA run the full flow on the isolated stack; a QA failure
 comes back to you, and the fix is code-reviewed again before QA retests. When QA passes, a person gives the final
 approval and the Review lane merges, in order Strapi → BFF → Frontend.
 
-## Review checklist (cmdr-review applies this to every card on this playbook, per repo, before QA)
+## Review checklist (cmdr-review applies this to every ticket on this playbook, per repo, before QA)
 
 - [ ] Phase 0 outcome stated; only changed layers have PRs; the UI library covers every prop
 - [ ] Strapi: editorial model, `type` selector, preview, both zones, both generated type files, **no added `required`**

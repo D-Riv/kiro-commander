@@ -130,7 +130,7 @@ class Render(unittest.TestCase):
         d["details"]["3"]["approval"] = {"state": "rejected", "revision": 1, "reason": "x"}
         self.assertIn("revising the plan", dashboard.render_html(d))
 
-    def test_human_review_card_asks_for_the_final_approval_and_shows_the_score(self):
+    def test_human_review_ticket_asks_for_the_final_approval_and_shows_the_score(self):
         rv = hand("review", "qa", "approved", at="09", score=5)
         data = {"cards": [{"item_id": "7", "name": "Ready", "state": "Human Review", "url": "https://x/7"}], "events": [],
                 "details": {"7": {"hs": {"review": rv, "qa": hand("qa", "human", "pass", at="10")}, "stack_up": False, "work": None, "approval": None}}}
@@ -172,11 +172,11 @@ class Cli(unittest.TestCase):
         page = out.read_text()
         self.assertIn("#9 Add FeatureCards", page)
         self.assertNotIn("Not ours", page)
-        self.assertIn('class="card small">#11 Queued', page)  # queued cards are not fetched or stepped
+        self.assertIn('class="card small">#11 Queued', page)  # queued tickets are not fetched or stepped
         self.assertIn("acme/fe".split("/")[1] + "#31", page)
         self.assertIn('class="step done">Build', page)
         self.assertIn('class="step active">QA', page)
-        self.assertNotIn(SECRET, page)  # card comments and env never reach the page
+        self.assertNotIn(SECRET, page)  # ticket comments and env never reach the page
 
     def test_start_then_stop_leaves_a_final_page(self):
         home = tempfile.mkdtemp()

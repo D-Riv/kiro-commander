@@ -36,9 +36,9 @@ tier.
 |---|---|---|
 | `SKILL.md` (orchestrator) | `skills/super-board/SKILL.md` | drains a pluggable board not GH Projects; dispatches via kiro-cli's `subagent` tool not `claude -p`; verbs onboard/status/run/stop |
 | `skills/cmdr-build` | `skills/super-build` | Monday status moves; playbook loading |
-| `skills/cmdr-qa` | `skills/super-qa` | committed Playwright specs; Monday card state |
+| `skills/cmdr-qa` | `skills/super-qa` | committed Playwright specs; Monday ticket state |
 | `skills/cmdr-review` | `skills/super-review` | merge gate → `scripts/merge_gate.sh`; Monday status |
-| `skills/cmdr-collect` | `skills/super-collect` | files cards into Monday Backlog |
+| `skills/cmdr-collect` | `skills/super-collect` | files tickets into Monday Backlog |
 | `skills/cmdr-git-sync` | `skills/git-sync` | generic migration gate (no Supabase); kiro-commander writing standard |
 | `scripts/merge_gate.sh` | `scripts/super-board-merge-gate.sh` | gh-based gate, SHA-pinned, trimmed |
 | `playbooks/multi-tenant-component-create/**` | (new — no upstream) | your multi-tenant Storybook→Strapi→BFF→Next.js flow, built on the workspace `component-integration` skill and each repo's steering |

@@ -4,11 +4,11 @@
   playbooks.py list [--root DIR] [--json]     the menu: numbered, with what each is for, what you give it, and whether
                                               this workspace can use it (a playbook can require a workspace architecture)
   playbooks.py show <name>                    one playbook's manifest and its files
-  playbooks.py check <name>                   exit 0 when the playbook exists and is valid (Build calls this on a card)
+  playbooks.py check <name>                   exit 0 when the playbook exists and is valid (Build calls this on a ticket)
   playbooks.py validate                       every shipped playbook is complete (CI; run it after adding one)
-  playbooks.py grade <name>                   the minimum difficulty grade the router gives its cards
+  playbooks.py grade <name>                   the minimum difficulty grade the router gives its tickets
 
-A playbook is a folder `playbooks/<name>/` with PLAYBOOK.md (what the Build lane follows), INTAKE.md (how a card for it
+A playbook is a folder `playbooks/<name>/` with PLAYBOOK.md (what the Build lane follows), INTAKE.md (how a ticket for it
 is drafted and filed) and playbook.json (the manifest below). Nothing else registers it: add the folder and it appears.
   required: name (= the folder), title, summary, use_when[], input, spec_fields[] (must include "playbook"), intake
             (a file in the folder), status (stable|draft)

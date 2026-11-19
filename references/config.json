@@ -3,7 +3,7 @@
   "provider": "monday",
 
   "_github_example": {
-    "_how": "Set provider to 'github' and use this shape instead of board_id/columns. A card = an issue; status = a label. Works with plain GitHub Issues, no Projects board needed. onboard --provider github writes this for you.",
+    "_how": "Set provider to 'github' and use this shape instead of board_id/columns. A ticket = an issue; status = a label. Works with plain GitHub Issues, no Projects board needed. onboard --provider github writes this for you.",
     "provider": "github",
     "repo": "<owner>/<repo>",
     "labels": {

@@ -1,6 +1,6 @@
-# Intake: multi-tenant-component-update (name + change → card)
-How the orchestrator drafts and files a card that changes a component that already exists (`/kc add`, once this playbook
-is chosen). Board work only: you help write ONE card and file it. You never write code and never start a run.
+# Intake: multi-tenant-component-update (name + change → ticket)
+How the orchestrator drafts and files a ticket that changes a component that already exists (`/kc add`, once this playbook
+is chosen). Board work only: you help write ONE ticket and file it. You never write code and never start a run.
 **What the user gives you:** the component's name, the tenant, and what to change. A Storybook URL is NOT needed. Ask for it
 only when the change comes from the UI library itself (a new prop or variant in Storybook).
 All commands run from the workspace root as `python3 ~/.kiro/skills/kiro-commander/scripts/intake.py …`.
@@ -17,10 +17,10 @@ All commands run from the workspace root as `python3 ~/.kiro/skills/kiro-command
 4. **Draft.** `intake.py update <Name> --tenant <code[,code]> [--content-source collection|search|filter] --change "<one line>" --ac "<criterion>" …`. Three baseline
    criteria are added for you (the change works end to end, existing content keeps rendering, other tenants are unaffected or
    listed); don't repeat them. Do NOT write the schema, the migration or the GraphQL here: Build posts those as a plan for approval.
-5. **Confirm.** Show the draft verbatim and say which board it lands on (the tenant's own). If the card says the tenant doesn't
+5. **Confirm.** Show the draft verbatim and say which board it lands on (the tenant's own). If the ticket says the tenant doesn't
    render the component yet, say that too. Do not file without a clear yes. File it ONCE.
-6. **File.** Repeat the same `update` command with `--create`. It refuses when any board already has an open card for the
-   component; relay that and stop unless the user wants a second card (`--force`). Report the issue URL and the next step: `/kc run`.
-Rules: one component per card. A rename, removal or new required field is allowed, but the plan will be marked BREAKING and needs a
+6. **File.** Repeat the same `update` command with `--create`. It refuses when any board already has an open ticket for the
+   component; relay that and stop unless the user wants a second ticket (`--force`). Report the issue URL and the next step: `/kc run`.
+Rules: one component per ticket. A rename, removal or new required field is allowed, but the plan will be marked BREAKING and needs a
 migration plan and your explicit approval; tell the user that when the change sounds breaking. Never edit an existing issue; never
-move a card out of Backlog.
+move a ticket out of Backlog.

@@ -79,7 +79,7 @@ Do not invent inline anchors for files with no visible diff or silently skip the
 Report the confirmed number of file notes and inline notes, plus any grouped fallback
 or failed note. If posting fails, keep the PR draft (or leave an existing PR's state
 unchanged), preserve the work, and report the incomplete handoff. Do not claim notes
-were posted or move the card forward as though the handoff finished.
+were posted or move the ticket forward as though the handoff finished.
 
 The Reviewer reads the code before these author explanations. A note by itself is not
 a defect finding and must not cause a rebuild or count as approval. Read its replies:

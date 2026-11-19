@@ -26,7 +26,7 @@ out="$(bash "$S" --worktree "$T/wt" --shots "$T/shots" --card 42 --repo acme/fe)
 [ "$(ev rev-parse feature-x-dr)" = "$PR_HEAD" ] || fail "the PR branch moved on origin"
 ! ev ls-tree -r --name-only dev | grep -q png || fail "images reached the base branch"
 ! ev ls-tree -r --name-only feature-x-dr | grep -q png || fail "images reached the PR branch"
-# 2. they are on the evidence branch, one folder per card and PR head, and it shares no history with dev
+# 2. they are on the evidence branch, one folder per ticket and PR head, and it shares no history with dev
 ev rev-parse --verify -q kc-evidence >/dev/null || fail "no evidence branch on origin"
 ev ls-tree -r --name-only kc-evidence | grep -qx "42/$H7/04-add-component-frontend-mobile.png" || fail "image missing on the evidence branch"
 [ -z "$(ev merge-base kc-evidence dev 2>/dev/null || true)" ] || fail "the evidence branch shares history with dev"
@@ -52,7 +52,7 @@ bash "$S" --worktree "$T/wt" --shots "$T/shots" --card 43 --repo acme/fe --no-pu
 [ "$(ev rev-parse kc-evidence)" = "$before" ] || fail "--no-push pushed"
 # 7. refusals
 for bad in ../x a/b "x y" ..; do
-  bash "$S" --worktree "$T/wt" --shots "$T/shots" --card "$bad" --repo acme/fe --no-push >/dev/null 2>&1 && fail "accepted card id '$bad'"
+  bash "$S" --worktree "$T/wt" --shots "$T/shots" --card "$bad" --repo acme/fe --no-push >/dev/null 2>&1 && fail "accepted ticket id '$bad'"
 done
 mkdir "$T/empty"; bash "$S" --worktree "$T/wt" --shots "$T/empty" --card 44 --repo acme/fe >/dev/null 2>&1 && fail "accepted empty shots"
 git -C "$T/wt" remote set-url origin https://example.com/a/b.git

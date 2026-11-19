@@ -4,9 +4,9 @@ description: >-
   Board-driven autonomous build pipeline for kiro-cli, ported from
   EricTechPro/super-board (MIT). The board backend is PLUGGABLE — Monday.com or
   GitHub Issues, picked in config. Four verbs — onboard, status, run, stop — take the
-  board's queue (Backlog) to drained across Build → Review → QA lanes, each card run
+  board's queue (Backlog) to drained across Build → Review → QA lanes, each ticket run
   through those lanes in an isolated git worktree, self-correcting, merged only
-  through a SHA-pinned merge gate. Domain-AGNOSTIC: a card can be any implementation
+  through a SHA-pinned merge gate. Domain-AGNOSTIC: a ticket can be any implementation
   task; when it names a PLAYBOOK (e.g. `multi-tenant-component-create`), the Build lane loads that
   playbook's contract. Use when the user says "kiro-commander", "drain my board",
   "run the commander", "kick off the autonomous loop", or "stop the commander".
@@ -14,13 +14,13 @@ description: >-
 
 # kiro-commander — autonomous board → Build/QA/Review pipeline
 
-**Add cards to the queue, walk away, get reviewed PRs with proof.**
+**Add tickets to the queue, walk away, get reviewed PRs with proof.**
 
 This pack is a faithful port of [super-board](https://github.com/EricTechPro/super-board)
 (MIT © Eric Tech) rebuilt for **kiro-cli**, with a **pluggable board backend**: run it
 on **Monday.com** (work) or **GitHub Issues** (personal projects — super-board's native
 home) by changing one line in config. The architecture is identical either way: one
-orchestrator drains a board and routes each card through three generic lanes
+orchestrator drains a board and routes each ticket through three generic lanes
 (Build → Review → QA). What changed in the port:
 
 | super-board (Claude Code) | kiro-commander (kiro-cli) |
@@ -29,14 +29,14 @@ orchestrator drains a board and routes each card through three generic lanes
 | `claude -p` headless workers | **`subagent` tool** (kiro-cli's native delegation; v1.23+) |
 | 6 Python guard hooks | the same hooks, as the pack's security layer (`hooks/`) |
 | model router flags | **per-subagent `model` override** (`scripts/router.py`) |
-| generic cards only | generic cards **+ playbooks** (`playbooks/`) — a card can carry a domain playbook |
+| generic tickets only | generic tickets **+ playbooks** (`playbooks/`) — a ticket can carry a domain playbook |
 
 ## The pluggable board — read this first
 
 Every board touch goes through ONE entry point, `scripts/board.py`, which resolves
 the workspace's bound config(s) from the registry and dispatches to a provider module:
 
-| provider | a "card" is | status is | auth | file |
+| provider | a "ticket" is | status is | auth | file |
 |---|---|---|---|---|
 | `monday` | a Monday item | a Status column label | `MONDAY_API_TOKEN` env | `scripts/providers/monday.py` |
 | `github` | a GitHub issue | a `status:*` label | `gh auth` | `scripts/providers/github.py` |
@@ -60,11 +60,11 @@ The pack is GLOBAL and read-only; config lives in a registry under
 A workspace can bind **many** configs — a multi-repo workspace (e.g. `multi-tenant`
 with 4 GitHub repos) binds one config per repo. So:
 
-- `board.py list-ready` **aggregates across every bound config** and tags each card
+- `board.py list-ready` **aggregates across every bound config** and tags each ticket
   with its source `config` field — one cycle drains the whole workspace.
-- The single-card verbs (`get-card`, `comment`, `set-status`, `check-approval`) act on
+- The single-ticket verbs (`get-card`, `comment`, `set-status`, `check-approval`) act on
   ONE config: auto-selected when the workspace binds exactly one, otherwise pass
-  `--config-name <name>` (use the card's `config` tag from `list-ready`).
+  `--config-name <name>` (use the ticket's `config` tag from `list-ready`).
 - `--config <path>` loads one file directly (ad-hoc / testing), bypassing the registry.
 
 ## Portability — the core is skills + stdlib
@@ -86,10 +86,10 @@ so they are deterministic, not improvised.
 | Verb | Runs | What it does |
 |---|---|---|
 | `kiro-commander onboard` | you drive `scripts/onboard.py` in chat (see **Onboard** below) | workspace setup: checks tools and `gh` login, moves the workspace repos to the base branch, creates the board's status labels (backlog, in-progress, qa, in-review, human-review, done, blocked), writes a reusable `configs/<name>.json`, binds the workspace, and detects every repo's `verify_commands`. **You ask the user; the script does the work.** |
-| `kiro-commander status` | `python3 scripts/status.py` | read-only snapshot: the 80-col Kanban (every card by lane), the Workers section (cards in flight), Block reasons, and a Health line. ALWAYS run the script and **print its stdout verbatim inside a single fenced code block** — do not summarize, re-align, or collapse lanes; the fixed-width template is deliberate. If it exits with the onboard nudge, the pack is an un-onboarded stub: relay that and stop. Pass `--config-name <name>` only when the workspace binds many boards and you want just one. |
-| `kiro-commander run [--low\|--high] [--model <m>]` | `python3 scripts/preflight.py --for run`, then the drain loop (`references/run.md`) | stop if preflight exits 1 (relay its ❌ lines); else pull the next queue card, route it Build → Review → QA (looping on findings), merge after your final approval, repeat until the queue drains. After the first dispatch run `python3 scripts/dashboard.py start` (opens the live page); run `dashboard.py stop` when the queue drains. Resumable — state lives on the board. |
-| `kiro-commander add [<input>]` | `scripts/playbooks.py list`, then the chosen playbook's `INTAKE.md`, following `skills/cmdr-intake/SKILL.md` | the way to create a card: shows the numbered list of playbooks (or recognises the right one from what you gave, e.g. a Storybook URL), follows that playbook's `INTAKE.md` to draft the spec and acceptance criteria, and files it on your yes (option 0 is a plain task). Never starts a run. |
-| `kiro-commander stop` | comment on in-flight cards + end subagents | graceful shutdown (also `dashboard.py stop`). Next `run` resumes. |
+| `kiro-commander status` | `python3 scripts/status.py` | read-only snapshot: the 80-col Kanban (every ticket by lane), the Workers section (tickets in flight), Block reasons, and a Health line. ALWAYS run the script and **print its stdout verbatim inside a single fenced code block** — do not summarize, re-align, or collapse lanes; the fixed-width template is deliberate. If it exits with the onboard nudge, the pack is an un-onboarded stub: relay that and stop. Pass `--config-name <name>` only when the workspace binds many boards and you want just one. |
+| `kiro-commander run [--low\|--high] [--model <m>]` | `python3 scripts/preflight.py --for run`, then the drain loop (`references/run.md`) | stop if preflight exits 1 (relay its ❌ lines); else pull the next queue ticket, route it Build → Review → QA (looping on findings), merge after your final approval, repeat until the queue drains. After the first dispatch run `python3 scripts/dashboard.py start` (opens the live page); run `dashboard.py stop` when the queue drains. Resumable — state lives on the board. |
+| `kiro-commander add [<input>]` | `scripts/playbooks.py list`, then the chosen playbook's `INTAKE.md`, following `skills/cmdr-intake/SKILL.md` | the way to create a ticket: shows the numbered list of playbooks (or recognises the right one from what you gave, e.g. a Storybook URL), follows that playbook's `INTAKE.md` to draft the spec and acceptance criteria, and files it on your yes (option 0 is a plain task). Never starts a run. |
+| `kiro-commander stop` | comment on in-flight tickets + end subagents | graceful shutdown (also `dashboard.py stop`). Next `run` resumes. |
 
 If invoked with no verb, ask which one.
 
@@ -117,15 +117,15 @@ a terminal. Drive it like this, and keep every question in ONE short numbered me
    1. Workspace root — show `workspace_root`; confirm.
    2. Board: GitHub Issues (default) or Monday.
    3. **What kind of workspace is this?** Use `repos[].kind` from the discovery JSON to propose an answer:
-      - **multi-tenant**: a shared back end (CMS, BFF, component library) and one frontend per tenant. Cards for a tenant
-        live on that tenant's frontend repo, and `tenant:` in the card decides which repos get PRs.
+      - **multi-tenant**: a shared back end (CMS, BFF, component library) and one frontend per tenant. Tickets for a tenant
+        live on that tenant's frontend repo, and `tenant:` in the ticket decides which repos get PRs.
       - **single app**: one repo holds the app and its board.
-      - **several repos, one shared board**: cards for all of them live in one repo.
+      - **several repos, one shared board**: tickets for all of them live in one repo.
    4. **Which repos are boards?** (GitHub: list the discovered repos by number; never recommend a repo the user hasn't
       named, except as follows.) Multi-tenant: recommend the tenant frontends (the `nextjs frontend` repos) as the boards,
       ask each one's **tenant code** (short, lowercase: e.g. `aplus`, `primax`; propose one from the repo name and let them
       correct it), and ask which tenant's board is the **default**. The shared repos (CMS, BFF, library) get a board only
-      if they want to file cards that are purely about them. Single app: that repo. Shared board: the one repo they pick.
+      if they want to file tickets that are purely about them. Single app: that repo. Shared board: the one repo they pick.
       Monday: a board name to search; run `onboard.py --provider monday --search "<text>"` and let them pick an id.
    5. Base branch for PRs: default `dev`. Show `bases` from the discovery JSON: any repo whose `note` is non-empty has
       no `dev`, so its PRs will target its default branch (e.g. `main`); say so per repo so nothing is a surprise, and
@@ -146,7 +146,7 @@ a terminal. Drive it like this, and keep every question in ONE short numbered me
 5. **On "yes":** run each board's command again plus `--write` (add `--base <name>` if they chose a base other than
    `dev`; add `--no-sync` if they declined step 3.6), then the architecture command plus `--write` (it needs the boards
    to exist first, so it runs last). Then relay: the labels created, the config paths, the verify commands written, which
-   board each tenant's cards land on, the default board, and the next step (`/kc add <storybook url>` files a card on
+   board each tenant's tickets land on, the default board, and the next step (`/kc add <storybook url>` files a ticket on
    the right board; or file an issue with the `status:backlog` label and a spec body; then `run`). **Close with the same
    ⚠ warning block again** if anything is still missing, since a run will fail without it.
 
@@ -165,27 +165,27 @@ context — summarise it for the user in 2-4 lines before anything else.
 kiro-commander is an **orchestrator, not a worker.** The session that invokes a verb:
 
 - Validates preconditions, then **delegates all build / QA / review work to
-  subagents** (kiro-cli's `subagent` tool), one card at a time through the lanes.
+  subagents** (kiro-cli's `subagent` tool), one ticket at a time through the lanes.
 - **Never does product work itself.** It does not write component code, it does not
-  patch a lane mid-run, it does not hold context across many cards.
+  patch a lane mid-run, it does not hold context across many tickets.
 - If anything goes wrong, it captures the symptom and reports — it does **not**
-  silently expand a card into a fix.
+  silently expand a ticket into a fix.
 
 This is the rule that keeps the loop honest and the context small. Violate it and
-the orchestrator's context fills with one card's detail and the drain stalls.
+the orchestrator's context fills with one ticket's detail and the drain stalls.
 
 ## The drain loop (`run`)
 
 Read `references/run.md` for the full cycle, the loop cap and the two human gates. In summary:
 
-**A card's path:** Backlog → In Progress (Build) → In Review (Review reads each repo's code and scores it 1-5) → QA
+**A ticket's path:** Backlog → In Progress (Build) → In Review (Review reads each repo's code and scores it 1-5) → QA
 (end-to-end test) → Human Review (you give the final approval) → Done. Review comes **before** QA so a 20-minute stack
 isn't spent on code that needs rework. Anything below a 5 goes back to In Progress (Build fixes, Review scores again);
 a QA failure also goes back to Build, and the fix is code-reviewed again before QA retests. Only after a 5 **and** a QA
 pass does a person see it. After the person replies `approved`, the Review lane merges (Strapi → BFF → Frontend). After
-four builds the card parks as Blocked.
+four builds the ticket parks as Blocked.
 
-Each cycle finishes what is furthest along before starting new work (`board.py list-all`, one card at a time, in the
+Each cycle finishes what is furthest along before starting new work (`board.py list-all`, one ticket at a time, in the
 order Human Review → QA → In Review → In Progress → Backlog):
 1. **Human Review**: `approval.py check <id> --gate final`. `approved` → Review lane in **merge** mode. `not approved:
    <reason>` → back to Build with the reason. Pending → say so once and wait up to 30 minutes, then carry on.
@@ -193,28 +193,28 @@ order Human Review → QA → In Review → In Progress → Backlog):
    plan approval, a resume, or a rebuild with the findings), or wait for the plan approval.
 3. **Backlog** → `python3 scripts/board.py list-ready | python3 scripts/router.py` grades it easy/medium/hard (never a
    hand-written description); the run flag + grade pick the `model` (`references/run.md` → "Model ladder").
-Carry each card's `config` through its lanes: the single-card verbs (`get-card`/`comment`/`set-status`/`check-approval`)
+Carry each ticket's `config` through its lanes: the single-ticket verbs (`get-card`/`comment`/`set-status`/`check-approval`)
 need `--config-name <that config>` when the workspace binds more than one board.
 
 The lanes: **Build** (`skills/cmdr-build`) works in its own worktree off each repo's base branch, opens draft PRs in the
-owner's `/to-pr` format, and moves the card to In Review. **Review** (`skills/cmdr-review`) follows the owner's
-`/self-review` plus the pipeline's extra checks, one repo at a time, scores each 1-5 (the card gets the lowest), and sends
+owner's `/to-pr` format, and moves the ticket to In Review. **Review** (`skills/cmdr-review`) follows the owner's
+`/self-review` plus the pipeline's extra checks, one repo at a time, scores each 1-5 (the ticket gets the lowest), and sends
 a 5 on to QA. **QA** (`skills/cmdr-qa`) runs the isolated stack, writes and runs the committed Playwright spec,
 screenshots per AC, then Human Review or back to In Progress. Review never merges without QA's pass and the person.
 
-Report cadence (ported): one message at start, one per card completion, one final
+Report cadence (ported): one message at start, one per ticket completion, one final
 summary. A quiet cycle is a successful cycle — never "nothing new".
 
 ## Playbooks — the generalization
 
-A **playbook** is a card-type-specific contract the Build lane follows. The board, the lanes, the guards and the merge
-gate are domain-agnostic; a playbook is the only place domain knowledge lives. **How a card gets its playbook:** it is
-chosen when the card is created and written into the card's spec as `playbook: <name>`. The Build lane reads that line,
-checks it with `scripts/playbooks.py check <name>`, and follows `playbooks/<name>/PLAYBOOK.md`. A card with no
+A **playbook** is a ticket-type-specific contract the Build lane follows. The board, the lanes, the guards and the merge
+gate are domain-agnostic; a playbook is the only place domain knowledge lives. **How a ticket gets its playbook:** it is
+chosen when the ticket is created and written into the ticket's spec as `playbook: <name>`. The Build lane reads that line,
+checks it with `scripts/playbooks.py check <name>`, and follows `playbooks/<name>/PLAYBOOK.md`. A ticket with no
 `playbook:` line gets a generic "smallest safe change for the acceptance criteria" build (super-build's default).
 
 **Component kinds.** The two component playbooks classify `content_source` (`static | collection | search | filter`) with
-`scripts/classify.py` at intake, record it on the card when non-static, and follow `playbooks/multi-tenant-component-create/DYNAMIC.md`
+`scripts/classify.py` at intake, record it on the ticket when non-static, and follow `playbooks/multi-tenant-component-create/DYNAMIC.md`
 (reuse existing `dynamic.*` components and shared BFF queries first; plan with `plan.py --data-source <kind>`).
 **Choosing one is a numbered menu.** `/kc add` (with nothing, or when what you gave doesn't point at exactly one playbook)
 runs `python3 scripts/playbooks.py list` and asks "Which one? Reply with a number": each entry says what the playbook is
@@ -222,7 +222,7 @@ for, when to use it, what you give it, and whether this workspace can use it; **
 Giving the input up front skips the menu (`/kc add <storybook url>` goes straight to `multi-tenant-component-create`).
 
 **Adding a playbook = three files in `playbooks/<name>/`, nothing else to register:** `PLAYBOOK.md` (what the Build
-lane follows), `INTAKE.md` (what to ask the user and which commands draft and file the card), and `playbook.json` (name,
+lane follows), `INTAKE.md` (what to ask the user and which commands draft and file the ticket), and `playbook.json` (name,
 title, summary, use_when, input, spec_fields, intake, status; optional `requires_architecture` and `min_grade`). It then
 shows up in the menu by itself. `python3 scripts/playbooks.py validate` (also run by the test suite) refuses an
 incomplete one. Shipped playbooks: `python3 scripts/playbooks.py list`.
@@ -235,8 +235,8 @@ incomplete one. Shipped playbooks: `python3 scripts/playbooks.py list`.
 | `cmdr-build` | `super-build` | Build lane (board-run) |
 | `cmdr-qa` | `super-qa` | QA lane (board-run) |
 | `cmdr-review` | `super-review` | Review lane (board-run) |
-| `cmdr-collect` | `super-collect` | find problems → file Monday Backlog cards |
-| `cmdr-intake` | (new in this port) | picks a playbook from a numbered menu and files a ready card |
+| `cmdr-collect` | `super-collect` | find problems → file Monday Backlog tickets |
+| `cmdr-intake` | (new in this port) | picks a playbook from a numbered menu and files a ready ticket |
 | `cmdr-ui-refine` | `ui-refine-loop` | standalone Impeccable critique→fix loop on one page |
 | `cmdr-visual` | `visual` | one self-contained HTML page: recap / plan / map |
 | `cmdr-git-sync` | `git-sync` | commit-per-change, pull, push without force |
@@ -247,9 +247,9 @@ their file paths cleaned to the Kiro layout (`~/.kiro/skills`, `.kiro/` worktree
 back to its built-in rubric and says so (never silent). See `PORTING.md` for the
 complete verbatim / repurposed / replaced map.
 
-## The Monday card contract
+## The Monday ticket contract
 
-A Ready card drives a cycle unattended, so it must carry enough to run. See
+A Ready ticket drives a cycle unattended, so it must carry enough to run. See
 `references/monday-card.md` for the full schema. Minimum:
 
 - A **Component Spec** / **Task Spec** structured field — for a `multi-tenant-component-create` playbook:
@@ -270,7 +270,7 @@ kiro-commander/
 │   ├── cmdr-build/SKILL.md     ← Build lane (generic; loads a playbook)
 │   ├── cmdr-qa/SKILL.md        ← QA lane (evidence + committed spec)
 │   ├── cmdr-review/SKILL.md    ← Review lane (merge gate)
-│   ├── cmdr-collect/SKILL.md   ← find problems → Monday Backlog cards
+│   ├── cmdr-collect/SKILL.md   ← find problems → Monday Backlog tickets
 │   ├── cmdr-git-sync/SKILL.md  ← commit/pull/push, no force
 │   ├── cmdr-ui-refine/         ← Impeccable critique→fix loop (verbatim port + refs + scripts)
 │   └── cmdr-visual/            ← one HTML page: recap/plan/map (+ publish-map.sh → GitHub Pages)
@@ -281,13 +281,13 @@ kiro-commander/
 │   ├── config_paths.py         ← config registry: named configs + per-workspace bindings
 │   ├── onboard.py              ← workspace wizard (new/reuse boards → bindings)
 │   ├── status.py               ← read-only 80-col Kanban snapshot (the `status` verb)
-│   ├── handoff.py              ← write/read the structured lane-to-lane handoff on a card
+│   ├── handoff.py              ← write/read the structured lane-to-lane handoff on a ticket
 │   ├── verify_detect.py        ← detect each repo's verify command (used by onboard)
 │   ├── preflight.py            ← tools, gh login, secrets, sync repos to the base branch
 │   ├── stack.sh                ← QA's isolated Strapi/BFF/frontend test stack (up/down/status)
 │   ├── stack_launch.py         ← starts one stack service with its env file, in its own session
 │   ├── providers/              ← monday.py (GraphQL) + github.py (gh); add Jira/Linear here
-│   ├── router.py               ← grade a card easy/medium/hard
+│   ├── router.py               ← grade a ticket easy/medium/hard
 │   └── merge_gate.sh           ← verify_commands pinned to reviewed SHA
 ├── agents/                     ← kiro-commander (orchestrator) + cmdr-build/qa/review lane agents
 │                                 (install.sh copies them to ~/.kiro/agents)
@@ -297,7 +297,7 @@ kiro-commander/
 └── references/
     ├── run.md                  ← lane lifecycles + model ladder
     ├── status.md               ← the `status` snapshot template + reason-tag vocabulary
-    ├── monday-card.md          ← card schema + column model
+    ├── monday-card.md          ← ticket schema + column model
     ├── config.json             ← starter STUB only (triggers the onboard nudge; real configs
     │                             live in ~/.kiro/kiro-commander/configs + workspaces/)
     └── common/                 ← writing-standard, block/ticket templates, decision-policy,

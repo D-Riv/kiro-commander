@@ -1,56 +1,56 @@
 # run.md — the drain loop, lane lifecycles, and model ladder
 
 Read by the orchestrator (`kiro-commander run`). The orchestrator NEVER does product
-work; it only pulls cards, grades them, dispatches a lane subagent, reconciles the
+work; it only pulls tickets, grades them, dispatches a lane subagent, reconciles the
 result, and advances. Lanes are the three `skills/cmdr-*` files; the subagent reads
-the lane skill plus the card.
+the lane skill plus the ticket.
 
-## The card's path
+## The ticket's path
 ```
 Backlog ─► In Progress ─► In Review ─► QA ─► Human Review ─► Done          (Blocked = parked for a person)
             (Build)       (Review:      (QA:    (you: final
                            code, 1-5)    e2e)    approval; then merge)
 ```
-- **Build** moves the card to **In Review** when its draft PRs are up.
+- **Build** moves the ticket to **In Review** when its draft PRs are up.
 - **Review** reads each repo's PR (the owner's /self-review plus the pipeline's extra checks) *before* any end-to-end
-  test, scores every repo 1-5, and the card gets the lowest score. Below 5 → findings go back to **In Progress**
+  test, scores every repo 1-5, and the ticket gets the lowest score. Below 5 → findings go back to **In Progress**
   (Build fixes, Review scores again). A **5** → **QA**.
 - **QA** runs the isolated stack and tests the whole flow. Fail → back to **In Progress** (the fix is code-reviewed
   again before QA retests). Pass → **Human Review**.
-- **You** (Human Review) read the PRs and reply on the card: `approved` (Review merges, Strapi → BFF → Frontend,
+- **You** (Human Review) read the PRs and reply on the ticket: `approved` (Review merges, Strapi → BFF → Frontend,
   then **Done**) or `not approved: <reason>` (your reason goes back to Build as a finding; the loop repeats).
-- The loop stops after **four builds**: the card is parked as Blocked with the latest findings for a person.
+- The loop stops after **four builds**: the ticket is parked as Blocked with the latest findings for a person.
 ## One cycle
 Before the first cycle: `python3 scripts/preflight.py --for run`. Exit 1 means something
 blocks a run (missing tool, `gh` not logged in, an unset secret a repo needs) — relay the
 ❌ lines and stop. It also moves the workspace repos to their base branch and fast-forwards
 them, so a layer QA runs from a main checkout is current.
 State lives on the board, so each cycle starts from `python3 scripts/board.py list-all` (every bound board, each
-card tagged with its `config` and `state`) and **finishes what is furthest along before starting new work**:
+ticket tagged with its `config` and `state`) and **finishes what is furthest along before starting new work**:
 ```
-pick ONE card, in this priority order (ties: lowest item_id):
+pick ONE ticket, in this priority order (ties: lowest item_id):
   1. Human Review ─► approval.py check <id> --gate final
-        approved ─► dispatch REVIEW in mode=merge        (then the card is Done)
-        rejected ─► rebuild (see "The loop cap"): card → In Progress, dispatch BUILD with the person's reason
+        approved ─► dispatch REVIEW in mode=merge        (then the ticket is Done)
+        rejected ─► rebuild (see "The loop cap"): ticket → In Progress, dispatch BUILD with the person's reason
         pending  ─► tell the user once ("#<id> is ready for your approval") and wait: approval.py wait --gate final
-                    (see "Waiting for the human"); still pending → leave it, carry on with the other cards
+                    (see "Waiting for the human"); still pending → leave it, carry on with the other tickets
   2. QA         ─► dispatch QA
   3. In Review  ─► dispatch REVIEW (mode=review)
   4. In Progress ─► plan awaiting approval? ─► approval.py wait (see "Waiting for approval")
                     otherwise dispatch BUILD (first pass after approval, a resume, or a rebuild)
   5. Backlog    ─► board.py list-ready | router.py ─► grade ─► model (ladder below) ─► dispatch BUILD
-nothing left to pick ─► report the final summary and stop (cards waiting on you are listed by name)
+nothing left to pick ─► report the final summary and stop (tickets waiting on you are listed by name)
 ```
 `list-ready` (Backlog only) AGGREGATES across every board the workspace binds; pipe its JSON straight into
-`router.py`, which reads JSON on stdin/argv and grades the first card of the array. Never hand-write a description.
+`router.py`, which reads JSON on stdin/argv and grades the first ticket of the array. Never hand-write a description.
 ### The loop cap
-Before dispatching Build for a card that already has a build, count them:
-`python3 scripts/handoff.py --config-name <card.config> count <item_id> --from build`. At **4 or more**, don't build
+Before dispatching Build for a ticket that already has a build, count them:
+`python3 scripts/handoff.py --config-name <ticket.config> count <item_id> --from build`. At **4 or more**, don't build
 again: `board.py set-status <item_id> "Blocked"` and comment (short markdown) with the latest Review findings or
 rejection reason and "stopped after 4 builds, a person needs to decide". Otherwise dispatch Build in rebuild mode
 and pass it the reason (Review's findings, QA's failure, or the person's `not approved: …` text).
-Every board verb that acts on ONE card (`get-card`, `comment`, `set-status`,
-`check-approval`) must target the card's own board: pass `--config-name <card.config>`
+Every board verb that acts on ONE ticket (`get-card`, `comment`, `set-status`,
+`check-approval`) must target the ticket's own board: pass `--config-name <ticket.config>`
 whenever the workspace binds more than one board (a multi-repo workspace). With a
 single bound board it is auto-selected and the flag can be omitted. `list-ready` is
 the only verb that spans boards — never pass it a `--config-name`.
@@ -59,18 +59,18 @@ Dispatch each lane with kiro-cli's `subagent` tool to the matching **lane agent*
 `cmdr-build`, `cmdr-qa` or `cmdr-review` (configs in `agents/`, installed to
 `~/.kiro/agents`). Each lane agent loads its own skill and carries least-privilege tools
 and deny rules (Build/QA can't merge; Review can't write files; none can push to a
-base branch or read `.env`). Pass the `item_id`, the card JSON (which includes its `config` field), `base_branch`, and the
+base branch or read `.env`). Pass the `item_id`, the ticket JSON (which includes its `config` field), `base_branch`, and the
 picked `model`. A subagent runs in isolated context with the `read`/`write`/`shell`
 toolset — every board/git/gh call it makes goes through `shell` (it has no
 `grep`/`glob`, so the lane skills drive discovery through `board.py` and shell, not
 those tools). The lane uses that `config` as `--config-name` on every board call it
 makes. Wait for the subagent's completion event before dispatching the next lane for
-THAT card. Independent cards may overlap up to the subagent cap, but serialize any two
-cards that would write the same repo files or share the local dev stack (the
-`multi-tenant-component-create` playbook uses the whole stack, so run those cards one at a time).
+THAT ticket. Independent tickets may overlap up to the subagent cap, but serialize any two
+tickets that would write the same repo files or share the local dev stack (the
+`multi-tenant-component-create` playbook uses the whole stack, so run those tickets one at a time).
 
 ## Live dashboard
-After preflight passes and the first card is dispatched (not before, so an empty queue opens
+After preflight passes and the first ticket is dispatched (not before, so an empty queue opens
 nothing), run `python3 scripts/dashboard.py start`. It starts the updater in the background and
 opens the page in the browser (macOS `open`); a second call is a no-op. Each lane reports
 `dashboard.py event start|finish` itself (see its skill). When the queue drains, or on `stop`,
@@ -78,33 +78,33 @@ run `python3 scripts/dashboard.py stop` (it leaves a final static page). The pag
 `~/.kiro/kiro-commander/dashboard/index.html`; events are in `runs/<run>/events.jsonl`. A dashboard
 failure never stops the run: mention it once and carry on.
 ## Waiting for approval
-When a Build lane ends with "awaiting approval" the plan is on the card. Don't leave the user to find
+When a Build lane ends with "awaiting approval" the plan is on the ticket. Don't leave the user to find
 that out: tell them in one line ("Plan for #<id> is on the issue: reply `approved`, or `not approved: <why>`")
-and run `python3 scripts/approval.py --config-name <card.config> wait <id> --timeout 600` (repeat up to
+and run `python3 scripts/approval.py --config-name <ticket.config> wait <id> --timeout 600` (repeat up to
 3 times, 30 min in all; one call stays under the shell timeout). It returns JSON and an exit code:
 - `0 approved` → dispatch the Build lane to resume (build the PRs).
 - `4 rejected` → dispatch the Build lane in **revise** mode with the `reason`; it posts a new plan; wait again.
-  If the reason says the revision cap is reached, set the card Blocked and ask the user in chat.
-- `5 pending` after 30 min → stop waiting; say the card is parked, and that "continue" re-checks it.
-The user can also approve in chat ("approved #<id>"): then post `approved` on the card with
-`board.py comment` so the card keeps the record, and resume.
+  If the reason says the revision cap is reached, set the ticket Blocked and ask the user in chat.
+- `5 pending` after 30 min → stop waiting; say the ticket is parked, and that "continue" re-checks it.
+The user can also approve in chat ("approved #<id>"): then post `approved` on the ticket with
+`board.py comment` so the ticket keeps the record, and resume.
 ## Waiting for the human
-Human Review is the second place the loop waits on a person (the first is the plan). When a card is in Human Review
+Human Review is the second place the loop waits on a person (the first is the plan). When a ticket is in Human Review
 and the final gate is pending, say so in one line ("#<id> passed code review 5/5 and QA: read the PRs and reply
-`approved`, or `not approved: <why>`") and run `python3 scripts/approval.py --config-name <card.config> wait <id> --gate final
+`approved`, or `not approved: <why>`") and run `python3 scripts/approval.py --config-name <ticket.config> wait <id> --gate final
 --timeout 600` (repeat up to 3 times). Exit `0` → dispatch Review in merge mode. Exit `4` → rebuild with the `reason`.
-Exit `5` after 30 minutes → park it: the card stays in Human Review, the run finishes its other work, and the next
-`run` re-checks it. The person can also approve in chat ("approved #<id>"): then post `approved` on the card with
-`board.py comment` so the card keeps the record, and proceed.
+Exit `5` after 30 minutes → park it: the ticket stays in Human Review, the run finishes its other work, and the next
+`run` re-checks it. The person can also approve in chat ("approved #<id>"): then post `approved` on the ticket with
+`board.py comment` so the ticket keeps the record, and proceed.
 ## Handoffs between lanes
 
-Lanes share nothing but the card. Each lane ends by writing ONE structured handoff
+Lanes share nothing but the ticket. Each lane ends by writing ONE structured handoff
 comment (`scripts/handoff.py write`) and the next lane starts by reading it
 (`handoff.py read <id> --from <lane>`): Build → Review (repos, worktrees, branches, PRs, gate
 results), Review → QA (the 5/5 and the reviewed heads), QA → you (per-AC verdicts, evidence, `local_tests`), Review → Build on a bounce
 (findings with file:line) or → done / human. `handoff.py` refuses a payload missing a
 required field, so a lane can't hand off half a story. The orchestrator doesn't parse
-handoffs; it routes by the card's status.
+handoffs; it routes by the ticket's status.
 
 ## Model ladder (router grade → subagent model)
 
@@ -113,7 +113,7 @@ handoffs; it routes by the card's status.
 | (default) | haiku | sonnet | opus |
 | `--low` | haiku | haiku | sonnet |
 | `--high` | opus | opus | opus |
-| `--model <m>` | pins `<m>` for every card, skips the ladder |
+| `--model <m>` | pins `<m>` for every ticket, skips the ladder |
 
 The names are tiers — map them to whatever concrete models the host exposes
 (`kiro-cli chat --list-models`). A wrong grade costs a tier, never correctness.
@@ -121,16 +121,16 @@ The names are tiers — map them to whatever concrete models the host exposes
 ## Resumability
 
 State lives on the board, not in orchestrator memory. `stop` comments
-"stopped mid-flight" on in-flight cards and ends subagents; the next `run` reads the
-board and resumes — a card left in `In Progress`, `QA`, `In Review` or `Human Review` is
-re-dispatched to the matching lane. This is why lanes must leave the card status accurate at every exit.
+"stopped mid-flight" on in-flight tickets and ends subagents; the next `run` reads the
+board and resumes — a ticket left in `In Progress`, `QA`, `In Review` or `Human Review` is
+re-dispatched to the matching lane. This is why lanes must leave the ticket status accurate at every exit.
 
 ## The two human gates
 1. **The plan** (multi-tenant-component-create playbook). The playbook posts its plan, proposed Strapi schema and GraphQL
-   contract as a card comment and leaves the card in **In Progress**. The commander waits for the verdict with
+   contract as a ticket comment and leaves the ticket in **In Progress**. The commander waits for the verdict with
    `approval.py wait` (see "Waiting for approval"); on a later `run` it re-checks with `approval.py check <id>`. The
    user replies **`approved`** to go ahead or **`not approved: <reason>`** to get a revised plan.
-2. **The final approval.** After the code review scores a card 5/5 and QA passes, the card sits in **Human Review** until the person
+2. **The final approval.** After the code review scores a ticket 5/5 and QA passes, the ticket sits in **Human Review** until the person
    replies **`approved`** (merge) or **`not approved: <reason>`** (rework). `approval.py ... --gate final` reads it.
 Nothing else needs the person: every other step, including the QA ↔ Build ↔ Review loop, is hands-off.
 ## Reconciliation honesty
@@ -139,5 +139,5 @@ Nothing else needs the person: every other step, including the QA ↔ Build ↔ 
 - A lane's "done" claim is not a merge. Only the Review lane's post-merge
   confirmation (`gh pr view --json state,mergeCommit` → MERGED + ancestor sha) counts
   as Done.
-- Report one message at start, one per card completion, one final summary. A quiet
+- Report one message at start, one per ticket completion, one final summary. A quiet
   cycle is a successful cycle.

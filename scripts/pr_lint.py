@@ -45,7 +45,7 @@ def lint(title: str, body: str, branch: str) -> list[str]:
         if not text:
             problems.append(f"'{name}' is empty")
         if name.endswith("Related Pull Request, Issues, or Tickets") and text and not re.search(r"#\d+|https?://", text):
-            problems.append("'Related' must reference the card or a PR (#n or a link)")
+            problems.append("'Related' must reference the ticket or a PR (#n or a link)")
         if name.endswith("Checklist") and len(ITEM.findall(text)) < 11:
             problems.append(f"the checklist has {len(ITEM.findall(text))} items, the template has 11")
     problems += [f"template placeholder left in the body: {p}" for p in PLACEHOLDERS if p in body]

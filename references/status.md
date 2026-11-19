@@ -21,7 +21,7 @@ Then:
 The script reads the board through `board.py list-all` (so it works identically for
 GitHub Issues and Monday, and aggregates across every bound board), renders the
 80-column template below in one pass, and reads the newest comment on each Blocked
-card for its reason tag.
+ticket for its reason tag.
 
 ### Do NOT, under any circumstances:
 
@@ -37,7 +37,7 @@ correct length — print it as-is.
 ## The template
 
 ```
-📊 kiro-commander · <N> card(s) across <M> board(s)
+📊 kiro-commander · <N> ticket(s) across <M> board(s)
 ────────────────────────────────────────────────────────────────────────────────
 boards: <config names>
 
@@ -45,7 +45,7 @@ boards: <config names>
 │ #12 #11 #9   (queued, collapsed)                                             │   ← Backlog collapses to numbers
 └──────────────────────────────────────────────────────────────────────────────┘
 ┌─ In Progress [n] ────────────────────────────────────────────────────────────┐
-│ 🔨 #8  <title>                                                               │   ← one row per in-flight card
+│ 🔨 #8  <title>                                                               │   ← one row per in-flight ticket
 └──────────────────────────────────────────────────────────────────────────────┘
 ┌─ In Review   [n] …                                                           🔍
 ┌─ QA          [n] …                                                           🧪
@@ -55,7 +55,7 @@ boards: <config names>
 │ #3 #2   (merged, collapsed)                                                  │   ← Done collapses too
 └──────────────────────────────────────────────────────────────────────────────┘
 
-▎Workers  (from board state)                     ← cards sitting in In Progress / In Review / QA
+▎Workers  (from board state)                     ← tickets sitting in In Progress / In Review / QA
 ▎Block reasons                                   ← grouped by reason emoji, counts, issue ids
 ▎Health                                          ← queue / in-flight / blocked / done counts
 ```
@@ -63,11 +63,11 @@ boards: <config names>
 ## Lanes
 
 The seven board states, left to right: **Backlog · In Progress · In Review · QA · Human Review · Blocked ·
-Done**. Backlog and Done collapse to a line of card numbers; the middle lanes list each card with a glyph
+Done**. Backlog and Done collapse to a line of ticket numbers; the middle lanes list each ticket with a glyph
 (`🔨` building, `🧪` testing, `🔍` reviewing, `👤` waiting for you, a reason emoji when blocked).
 ## Reason tags (Blocked)
 
-The Blocked glyph comes from the newest comment on the card. The vocabulary:
+The Blocked glyph comes from the newest comment on the ticket. The vocabulary:
 
 | Emoji | Meaning |
 |---|---|
@@ -78,7 +78,7 @@ The Blocked glyph comes from the newest comment on the card. The vocabulary:
 | ⚙ | infra / tooling |
 | 🚫 | other (no recognised tag) |
 
-A lane that blocks a card should leave a comment that **starts with** one of these
+A lane that blocks a ticket should leave a comment that **starts with** one of these
 emoji, so `status` can classify it.
 
 ## Workers & Health — board-derived, not a log
@@ -87,5 +87,5 @@ super-board read a dispatcher-written run manifest for its Workers/Recent sectio
 This port has no such log: the orchestrator drives the lanes with kiro-cli's
 `subagent` tool, and the live view of that work is the **terminal** (kiro-cli streams
 each subagent inline). So `status` derives "in flight" from the board itself — any
-card in **In Progress**, **In Review** or **QA** is a lane currently working — and the Health
+ticket in **In Progress**, **In Review** or **QA** is a lane currently working — and the Health
 line summarizes the lane counts. Re-run `status` any time for a fresh snapshot.

@@ -1,6 +1,6 @@
-# monday-card.md — the Monday card contract
+# monday-card.md — the Monday ticket contract
 
-A Ready card drives one unattended cycle, so it must carry everything a worker needs.
+A Ready ticket drives one unattended cycle, so it must carry everything a worker needs.
 
 ## Columns the pipeline uses
 
@@ -8,7 +8,7 @@ A Ready card drives one unattended cycle, so it must carry everything a worker n
 |---|---|---|
 | **Status** | Status | The loop state. Values below. Its column id goes in `config.json → columns.status`. |
 | **Task Spec** (a.k.a. Component Spec) | Long Text | The structured, machine-parseable spec. Column id → `config.json → columns.spec`. |
-| Name | (item name) | Human-readable card title. |
+| Name | (item name) | Human-readable ticket title. |
 
 The pipeline reads/writes only Status; it reads Task Spec. Any other columns on your
 board are untouched, so this coexists with your existing workflow fields.
@@ -23,34 +23,34 @@ Backlog ─► In Progress ─► In Review ─► QA ─► Human Review ─►
 ```
 | Monday label | Pipeline meaning |
 |---|---|
-| **Backlog** | the queue — the commander pulls from here; `cmdr-collect` files new cards here. |
+| **Backlog** | the queue — the commander pulls from here; `cmdr-collect` files new tickets here. |
 | **In Progress** | the Build lane owns it, including rebuilds. The multi-tenant-component-create playbook's **plan approval gate** also parks here (see below). |
 | **In Review** | the Review lane reads each repo's code (the owner's `/self-review`) and scores it 1-5. Below 5 sends it back to In Progress; a 5 moves it to QA. This is *before* any end-to-end test. |
 | **QA** | the QA lane tests the whole flow end to end on an isolated stack. A failure goes back to In Progress (the fix is code-reviewed again); a pass moves it on. |
 | **Human Review** | waiting for **you**: reply `approved` (the Review lane merges, Strapi → BFF → Frontend) or `not approved: <reason>`. |
-| **Done** | terminal: every PR is merged to its base branch, with the PR links in the card's comments. |
+| **Done** | terminal: every PR is merged to its base branch, with the PR links in the ticket's comments. |
 | **Blocked** | parked for a person (stopped after four builds, a failed merge, a missing secret...), with a comment saying why. |
 Set the exact label text in `config.json → labels` (already wired to these; `done` was named "Dev Testing" in older configs, which still work).
 ### The approval gate — a comment, not a column
 
 The multi-tenant-component-create playbook's first human stop is the plan. There is no
-"Needs Approval" column, so the gate works on the card's **update feed** instead:
+"Needs Approval" column, so the gate works on the ticket's **update feed** instead:
 
-1. The playbook posts its plan, proposed Strapi schema and GraphQL contract as a card
-   update, leaves the card in **In Progress**, and exits.
-2. You read it and reply on the card with the word **`approved`** (the
+1. The playbook posts its plan, proposed Strapi schema and GraphQL contract as a ticket
+   update, leaves the ticket in **In Progress**, and exits.
+2. You read it and reply on the ticket with the word **`approved`** (the
    `approval_reply` in `config.json`; a longer sentence like "approved, go" counts).
 3. Each cycle the commander runs `board.py check-approval <item_id>`; once it sees
-   the reply, the playbook resumes — hands-off from there. Until then the card sits
+   the reply, the playbook resumes — hands-off from there. Until then the ticket sits
    in In Progress and the commander skips it.
 
 ## Task Spec field format
 
-Generic card (no playbook) — free text acceptance criteria is enough; the Build lane
+Generic ticket (no playbook) — free text acceptance criteria is enough; the Build lane
 does a smallest-safe-change build. Optionally add `difficulty: easy|medium|hard` to
 override the router.
 
-Multi-tenant component card:
+Multi-tenant component ticket:
 
 ```
 playbook: multi-tenant-component-create
@@ -59,11 +59,11 @@ component: <PascalName>
 source: <storybook url | component folder | name>
 ```
 
-Plus acceptance criteria (anywhere in the field or the card body) the Review lane can
+Plus acceptance criteria (anywhere in the field or the ticket body) the Review lane can
 check — e.g. "renders on the homepage dynamic zone", "variant switch reflects on the
 frontend".
 
-## Example card
+## Example ticket
 
 - **Name:** `FeatureCards → Strapi/BFF/FE (aplus)`
 - **Status:** `Backlog`

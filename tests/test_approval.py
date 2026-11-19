@@ -61,7 +61,7 @@ class Decide(unittest.TestCase):
 
 
 def final_gate():
-    """The QA pass addressed to the person: the moment the card starts waiting for them."""
+    """The QA pass addressed to the person: the moment the ticket starts waiting for them."""
     p = {"v": 1, "item_id": "1", "from": "qa", "to": "human", "summary": "all pass", "result": "pass",
          "acs": [{"ac": "a", "result": "pass"}], "local_tests": "npm test", "repos": [{"repo": "a/b", "pr": 1, "head": "x", "role": "fe", "branch": "b", "worktree": "/w"}]}
     return handoff.render(p)
