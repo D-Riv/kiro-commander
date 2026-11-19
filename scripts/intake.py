@@ -83,17 +83,48 @@ def resolve(text: str, tenant_arg: str | None, sb: Path) -> dict:
             "files_to_read": files}
 
 
-def draft(r: dict, extra_ac: list[str]) -> dict:
+SOURCES = ("static", "collection", "search", "filter")
+# Where the content on the page comes from (playbooks/multi-tenant-component/DYNAMIC.md). Static is BASE_AC above.
+CONTENT_FROM = {
+    "collection": "the content collection, through the shared `contentFeed` query (Strapi holds settings only)",
+    "filter": "the content collection: filter options from its tags, results from `contentFeed` (Strapi holds settings only)",
+    "search": "the `contentSearch` query (a results page; usually no Strapi section)",
+}
+DYNAMIC_AC = {
+    "collection": (
+        "Editor can add {c} to a page in Strapi and set its settings (title, counts, tags); there is no card content to fill in",
+        "The published page on the {t} frontend renders the items the BFF's content feed returns for those settings: the right items, in order, up to the first-batch count",
+        "Load more reveals the next batch and stops when nothing is left",
+        "Changing a setting in Strapi (a count or a tag filter) changes what renders",
+        "With no matching content the section shows a sensible empty state, not a broken layout"),
+    "filter": (
+        "Editor can add {c} to a page in Strapi and set its settings; the filter options are not typed into Strapi",
+        "The filter options on the {t} frontend come from the collection's tags and match what the BFF returns",
+        "Choosing options (and typing a search) narrows the results through the server query; clearing restores them",
+        "Load more works with filters applied, and no results shows an empty state",
+        "Changing a setting in Strapi changes the section"),
+    "search": (
+        "The {t} search page returns the results the BFF's content search returns for a query: the right items, order and total count",
+        "Load more reveals more results and stops at the end",
+        "A query with no results shows a clear no-results state, and an empty query is handled",
+        "The query is in the URL, so a refresh keeps the results"),
+}
+
+
+def draft(r: dict, extra_ac: list[str], content_source: str = "static") -> dict:
     labels = " + ".join(TENANTS[t][1] for t in r["tenant"].split(","))
-    acs = [a.format(c=r["component"], t=labels) for a in BASE_AC] + [a.strip() for a in extra_ac if a.strip()]
+    base = DYNAMIC_AC.get(content_source, BASE_AC)
+    acs = [a.format(c=r["component"], t=labels) for a in base] + [a.strip() for a in extra_ac if a.strip()]
     frontends = " + ".join(f"`{'advisorsplus' if t == 'aplus' else 'primax'}-app-fe`" for t in r["tenant"].split(","))
     body = (f"## 🧩 {r['component']} · {labels}\n\n"
             f"| | |\n|---|---|\n| **Component** | `{r['component']}` |\n| **Tenant** | {labels} |\n"
             f"| **Storybook source** | `{r['source']}` |\n"
             f"| **Layers** | Strapi → BFF → {frontends} (Build checks `dev` and changes only what is missing) |\n"
-            f"| **Merge order** | Strapi → BFF → Frontend |\n\n"
+            f"| **Merge order** | Strapi → BFF → Frontend |\n"
+            + (f"| **Content comes from** | {CONTENT_FROM[content_source]} |\n" if content_source in CONTENT_FROM else "") + "\n"
             f"### 📋 Card spec (read by the pipeline)\n```yaml\nplaybook: multi-tenant-component\ntenant: {r['tenant']}\n"
-            f"component: {r['component']}\nsource: {r['source']}\n```\n\n"
+            f"component: {r['component']}\nsource: {r['source']}\n"
+            + (f"content_source: {content_source}\n" if content_source != "static" else "") + "```\n\n"
             "### ✅ Acceptance criteria\n" + "\n".join(f"- [ ] {a}" for a in acs) + "\n\n"
             "> Next: `/kiro-commander run`. The agent posts a plan (what it adds, to which content types and dynamic zones) "
             "for your `approved` before it writes any code.")
@@ -124,7 +155,7 @@ def wired(component: str, root: Path) -> dict:
     import base_branch, tenants, verify_detect
     pascal, kebab, snake = names(component)
     local = dict(verify_detect.workspace_repos(root))
-    out: dict = {"component": pascal, "kebab": kebab, "layers": {"strapi": None, "bff": None, "frontends": {}}}
+    out: dict = {"component": pascal, "kebab": kebab, "dynamic": False, "layers": {"strapi": None, "bff": None, "frontends": {}}}
     def look(path: Path):
         base = base_branch.resolve(path)[0]
         return base, f"origin/{base}"
@@ -135,6 +166,7 @@ def wired(component: str, root: Path) -> dict:
             hits = [f for f in _tree(path, ref) if re.search(rf"(^|/)src/components/.+/{re.escape(kebab)}\.json$", f)]
             if hits:
                 out["layers"]["strapi"] = {"repo": slug, "base": base, "files": hits[:12]}
+                out["dynamic"] = any("/dynamic/" in h for h in hits)  # a settings-only component: its content comes from a collection
         elif kind == "go service":
             base, ref = look(path)
             hits = [f for f in _tree(path, ref) if kebab in f.lower() or snake in f.lower()]
@@ -154,23 +186,27 @@ def wired(component: str, root: Path) -> dict:
     return out
 
 
-def draft_update(component: str, tenant: str, change: str, extra_ac: list[str], found: dict) -> dict:
+def draft_update(component: str, tenant: str, change: str, extra_ac: list[str], found: dict, content_source: str = "static") -> dict:
     change = " ".join(change.split())
     if not change:
         raise IntakeError("say what to change (--change)")
     codes = tenant.split(",")
     acs = [f"{change}: works end to end (Strapi → BFF → {', '.join(codes)} frontend) and the published page renders it",
            "Content that already exists for this component keeps rendering unchanged (nothing existing breaks)",
-           "Every other tenant that uses this component is unaffected, or the plan lists what it needs"] + [a.strip() for a in extra_ac if a.strip()]
+           "Every other tenant that uses this component is unaffected, or the plan lists what it needs"]
+    if content_source != "static":
+        acs.append("The section still shows exactly what the BFF's content feed/search returns (settings, order and paging unchanged unless the change says so)")
+    acs += [a.strip() for a in extra_ac if a.strip()]
     layers = found["layers"]
     here = [n for n, v in (("Strapi", layers["strapi"]), ("BFF", layers["bff"])) if v] + [f"{c} frontend" for c, v in layers["frontends"].items() if v["files"]]
     missing = [c for c in codes if not layers["frontends"].get(c, {}).get("files")]
     body = (f"## 🔧 Update {component} · {', '.join(codes)}\n\n"
             f"| | |\n|---|---|\n| **Component** | `{component}` (already built) |\n| **Tenant frontend(s) to change** | {', '.join(codes)} |\n"
             f"| **Already wired in** | {', '.join(here) or 'nothing found'} |\n"
-            f"| **Other tenants using it** | {', '.join(c for c in found['consumers'] if c not in codes) or 'none found'} |\n\n"
+            f"| **Other tenants using it** | {', '.join(c for c in found['consumers'] if c not in codes) or 'none found'} |\n"
+            + (f"| **Content comes from** | {CONTENT_FROM[content_source]} |\n" if content_source in CONTENT_FROM else "") + "\n"
             f"### 📋 Card spec (read by the pipeline)\n```yaml\nplaybook: multi-tenant-component-update\ntenant: {tenant}\n"
-            f"component: {component}\nchange: {change}\n```\n\n"
+            f"component: {component}\nchange: {change}\n" + (f"content_source: {content_source}\n" if content_source != "static" else "") + "```\n\n"
             "### ✅ Acceptance criteria\n" + "\n".join(f"- [ ] {a}" for a in acs) + "\n\n"
             + (f"> Note: {', '.join(missing)} doesn't render this component yet, so this update also adds it there.\n\n" if missing else "")
             + "> Next: `/kc run`. The agent posts a plan (what exists now, what changes, who is affected, and whether it is breaking) "
@@ -211,7 +247,8 @@ def _wired_or_update(a) -> int:
     if not found["wired"]:
         raise IntakeError(f"{found['component']} isn't wired in any layer on its base branch, so it looks new: use the multi-tenant-component playbook "
                           "(a Storybook URL) instead of an update")
-    card = draft_update(found["component"], ",".join(codes), a.change, a.ac, found)
+    source = a.content_source or ("collection" if found.get("dynamic") else "static")
+    card = draft_update(found["component"], ",".join(codes), a.change, a.ac, found, source)
     print(card["title"] + "\n\n" + card["body"])
     if a.create:
         scan = ["--config", a.config] if a.config else []
@@ -240,6 +277,7 @@ def main(argv: list[str]) -> int:
     u.add_argument("--tenant", required=True)
     u.add_argument("--change", required=True)
     u.add_argument("--ac", action="append", default=[])
+    u.add_argument("--content-source", choices=SOURCES, help="default: collection when the component lives in Strapi's dynamic/ folder, else static")
     u.add_argument("--create", action="store_true")
     u.add_argument("--force", action="store_true")
     u.add_argument("--config-name")
@@ -249,6 +287,7 @@ def main(argv: list[str]) -> int:
     d.add_argument("--ac", action="append", default=[])
     d.add_argument("--create", action="store_true")
     d.add_argument("--force", action="store_true")
+    d.add_argument("--content-source", choices=SOURCES, default="static", help="where the content comes from (classify.py guesses; the person confirms)")
     d.add_argument("--config-name")
     d.add_argument("--config", help="one board config file (tests); used for the duplicate scan and filing")
     a = ap.parse_args(argv)
@@ -259,7 +298,7 @@ def main(argv: list[str]) -> int:
         if a.cmd == "resolve":
             print(json.dumps(r, indent=2))
             return 0
-        card = draft(r, a.ac)
+        card = draft(r, a.ac, a.content_source)
         print(card["title"] + "\n\n" + card["body"])
         if a.create:
             scan = ["--config", a.config] if a.config else []  # list-all spans every board unless pinned to one file

@@ -105,6 +105,31 @@ class UpdatePlaybook(unittest.TestCase):
         self.assertIn("What exists now", r.stderr)
 
 
+class DataSource(unittest.TestCase):
+    def test_collection_filter_and_search_need_a_data_source_section(self):
+        for kind in ("collection", "filter"):
+            with self.subTest(kind):
+                with self.assertRaisesRegex(plan.PlanError, "Data source"):
+                    plan.validate(GOOD, 1, None, kind)
+                plan.validate(GOOD + "## Data source\ncontentFeed; settings only\n", 1, None, kind)
+        plan.validate(GOOD, 1, None, "static")
+        plan.validate(GOOD, 1, None, None)
+
+    def test_a_search_page_names_a_route_not_a_content_type(self):
+        search = GOOD.replace("- Collection type `api::page.page`, dynamic zone `sections`\n- Single type `api::home.home`, dynamic zone `sections`", "- The `/search` route (no Strapi change)") + "## Data source\ncontentSearch\n"
+        plan.validate(search, 1, None, "search")
+        with self.assertRaisesRegex(plan.PlanError, "route"):
+            plan.validate(search.replace("`/search` route (no Strapi change)", "the search page"), 1, None, "search")
+        with self.assertRaises(plan.PlanError):
+            plan.validate(search, 1, None, None)  # without the search kind the content-type rule still applies
+
+    def test_it_combines_with_the_update_playbook(self):
+        body = UPDATE_PLAN + "## Data source\ncontentFeed\n"
+        plan.validate(body, 1, "multi-tenant-component-update", "collection")
+        with self.assertRaisesRegex(plan.PlanError, "Data source"):
+            plan.validate(UPDATE_PLAN, 1, "multi-tenant-component-update", "collection")
+
+
 class Post(unittest.TestCase):
     def setUp(self):
         self.t = tempfile.mkdtemp()

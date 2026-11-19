@@ -44,6 +44,7 @@ playbook: multi-tenant-component
 tenant: primax | aplus | primax,aplus     # optional when source is a Storybook URL (inferred)
 component: <PascalName>                   # e.g. FeatureCards
 source: <storybook story/docs url | component folder | name>
+content_source: collection | search | filter   # only when not static; see DYNAMIC.md
 ```
 
 | tenant | Storybook folder (`storybook-app/src/components/molecules/…`) | Frontend repo | FE port | UI-library export |
@@ -116,6 +117,10 @@ checked-out branch.** The main checkouts are often on unrelated feature branches
 a plain `ls` or `grep` lies. Use `git -C <repo> fetch origin dev`, then
 `git ls-tree`, `git grep <pattern> origin/dev -- <path>` and `git show origin/dev:<file>`.
 
+**Kind first.** Run `python3 scripts/classify.py <Component> --tenant <code>` (or read the card's `content_source:`). When it is
+`collection`, `search` or `filter`, read `DYNAMIC.md` (same folder) and follow it: reuse the existing `dynamic.*` Strapi component
+and the shared BFF feed/search queries before building anything new, and add a "Data source" section to the plan
+(`plan.py post … --data-source <kind>`).
 Decide, per layer, what changes and why: **full stack**, **reuse a shared Strapi
 component** (nest it, add only the new field), or **frontend-only** (Strapi and BFF
 already have it; another tenant starts consuming it). Only layers that change get a
@@ -310,6 +315,7 @@ approval and the Review lane merges, in order Strapi → BFF → Frontend.
 - [ ] No file over 200 lines, no `any`, barrels updated, no logic added in the frontend
 - [ ] Gates run in every repo; lint reported honestly; `/self-review` done; PRs draft, cross-linked, merge order stated
 - [ ] Each PR follows the `/to-pr` template (`pr_lint.py` clean), its branch ends in `-dr`, and it targets that repo's base branch
+- [ ] `content_source` is not `static`: every item in DYNAMIC.md's review checklist holds
 - [ ] The result matches the approved plan (content types, dynamic zones, schema, contract), or the handoff says why not
 
 ## Gotchas that still bite

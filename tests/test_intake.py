@@ -90,6 +90,39 @@ class Resolve(unittest.TestCase):
             self.assertIn(want, card["body"])
 
 
+class ContentSource(unittest.TestCase):
+    def setUp(self):
+        self.sb = tree()
+        self.r = intake.resolve("FeatureCards", "aplus", self.sb)
+
+    def test_static_cards_are_unchanged_and_carry_no_content_source_line(self):
+        card = intake.draft(self.r, [])
+        self.assertNotIn("content_source", card["body"])
+        self.assertNotIn("Content comes from", card["body"])
+        self.assertIn("- [ ] Editor can add FeatureCards to a page in Strapi and fill every field", card["body"])
+
+    def test_each_dynamic_kind_gets_its_own_criteria_and_says_where_content_comes_from(self):
+        cases = {"collection": ("content_source: collection", "there is no card content to fill in", "contentFeed", "Load more reveals the next batch"),
+                 "filter": ("content_source: filter", "filter options are not typed into Strapi", "its tags", "narrows the results through the server query"),
+                 "search": ("content_source: search", "search page returns the results", "contentSearch", "The query is in the URL")}
+        for kind, wants in cases.items():
+            with self.subTest(kind):
+                body = intake.draft(self.r, ["extra criterion"], kind)["body"]
+                for w in wants + ("- [ ] extra criterion", "Content comes from"):
+                    self.assertIn(w, body)
+                self.assertNotIn("fill every field", body, "a dynamic card must not ask editors to fill card content")
+
+    def test_cli_option_and_unknown_kind(self):
+        sb = str(self.sb)
+        r = subprocess.run([sys.executable, str(PACK / "scripts/intake.py"), "draft", "FeatureCards", "--tenant", "aplus", "--storybook", sb,
+                            "--content-source", "collection"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("content_source: collection", r.stdout)
+        bad = subprocess.run([sys.executable, str(PACK / "scripts/intake.py"), "draft", "FeatureCards", "--tenant", "aplus", "--storybook", sb,
+                              "--content-source", "magic"], capture_output=True, text=True)
+        self.assertNotEqual(bad.returncode, 0)
+
+
 class Create(unittest.TestCase):
     def run_cli(self, existing, *extra):
         t = tempfile.mkdtemp()

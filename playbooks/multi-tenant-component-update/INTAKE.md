@@ -9,10 +9,12 @@ All commands run from the workspace root as `python3 ~/.kiro/skills/kiro-command
 2. **Find it.** `intake.py wired <Name>` reads each layer's base branch and says where the component already exists (Strapi
    schema, BFF, each tenant's frontend) and which tenants already use it. Tell the user what you found in one line per layer.
    If it isn't wired anywhere, say it looks new and offer the `multi-tenant-component` playbook (option 1) instead.
+   Also run `python3 scripts/classify.py <Name> --tenant <code>` for a feed, search or filter-like component; confirm the kind
+   with the user when `ask` is true.
 3. **Understand the change enough to write checkable criteria.** Read the files `wired` listed for the layers the change
    touches. Then offer 2-4 acceptance criteria that a reviewer could check (what an editor can now do, what the page must
    show, what must not change). Examples: `The footnote is hidden when it is empty`, `Both new variants render and switch from Strapi`.
-4. **Draft.** `intake.py update <Name> --tenant <code[,code]> --change "<one line>" --ac "<criterion>" …`. Three baseline
+4. **Draft.** `intake.py update <Name> --tenant <code[,code]> [--content-source collection|search|filter] --change "<one line>" --ac "<criterion>" …`. Three baseline
    criteria are added for you (the change works end to end, existing content keeps rendering, other tenants are unaffected or
    listed); don't repeat them. Do NOT write the schema, the migration or the GraphQL here: Build posts those as a plan for approval.
 5. **Confirm.** Show the draft verbatim and say which board it lands on (the tenant's own). If the card says the tenant doesn't

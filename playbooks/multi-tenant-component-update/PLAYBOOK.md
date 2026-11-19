@@ -23,6 +23,7 @@ playbook: multi-tenant-component-update
 tenant: aplus            # the frontend(s) to change; other tenants that use the component are checked, not changed
 component: ComparisonBox
 change: add an optional footnote under each card
+content_source: collection   # only when the component is not static; see ../multi-tenant-component/DYNAMIC.md
 ```
 No Storybook URL is needed. If the change comes from the UI library (a new prop or variant), check what the pinned and the
 latest `tenara-ui-components` export (`npm view tenara-ui-components version`, the published `.d.ts`, and the source in
@@ -35,6 +36,9 @@ Read `origin/<base>` of each repo, never the checked-out branch (non-negotiable:
 1. `python3 scripts/intake.py wired <Component>` lists where it lives; open every file it names, in full: the Strapi component
    JSON, the BFF model, accessor, GraphQL type, transform, populate path and contract doc, and each tenant frontend's section,
    adapter, fragment and tests. Also find the existing e2e spec (`e2e/components/<kebab>.e2e.ts`) if there is one.
+   If `wired` reports `dynamic`, or the card has a `content_source:`, read `../multi-tenant-component/DYNAMIC.md`. Changing the
+   shared content-feed item shape or a `type` enum is an update to a contract all tenants use: put it under Impact, keep it
+   additive unless approved as breaking, and post the plan with `--data-source <kind>`.
 2. Write down today's behaviour: fields, defaults, enum values, nullability, what is populated, what the frontend does with null.
 3. **Classify the change:** **ADDITIVE** (a new optional field, a new enum value at the end, a new variant) · **FIX** (a mapping or
    adapter bug, no contract change) · **BREAKING** (rename or removal of a field or GraphQL output, a type change, an optional
@@ -100,6 +104,7 @@ As the base playbook §6. "What Changed" lists the delta and says ADDITIVE, FIX 
 section for a breaking change.
 
 ## Review checklist (on top of the base playbook's)
+- [ ] `content_source` is not `static`: every item in `../multi-tenant-component/DYNAMIC.md`'s review checklist holds
 - [ ] The classification is right, and a BREAKING change has a migration plan that matches what was built
 - [ ] Content already published for this component still renders: new fields are optional and defaulted, nothing is newly required, nulls are handled
 - [ ] Existing model, GraphQL and transform lines are unchanged unless the plan said otherwise; no generator ran

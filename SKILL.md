@@ -213,6 +213,9 @@ chosen when the card is created and written into the card's spec as `playbook: <
 checks it with `scripts/playbooks.py check <name>`, and follows `playbooks/<name>/PLAYBOOK.md`. A card with no
 `playbook:` line gets a generic "smallest safe change for the acceptance criteria" build (super-build's default).
 
+**Component kinds.** The two component playbooks classify `content_source` (`static | collection | search | filter`) with
+`scripts/classify.py` at intake, record it on the card when non-static, and follow `playbooks/multi-tenant-component/DYNAMIC.md`
+(reuse existing `dynamic.*` components and shared BFF queries first; plan with `plan.py --data-source <kind>`).
 **Choosing one is a numbered menu.** `/kc add` (with nothing, or when what you gave doesn't point at exactly one playbook)
 runs `python3 scripts/playbooks.py list` and asks "Which one? Reply with a number": each entry says what the playbook is
 for, when to use it, what you give it, and whether this workspace can use it; **0** is a plain task with no playbook.

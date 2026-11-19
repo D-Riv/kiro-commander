@@ -7,7 +7,7 @@
     "a component already wired for one tenant should start rendering for another"
   ],
   "input": "a Storybook story URL, or a component name plus the tenant",
-  "spec_fields": ["playbook", "tenant", "component", "source"],
+  "spec_fields": ["playbook", "tenant", "component", "source", "content_source"],
   "intake": "INTAKE.md",
   "requires_architecture": ["multi-tenant"],
   "min_grade": "medium",

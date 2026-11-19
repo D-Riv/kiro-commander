@@ -43,8 +43,14 @@ class Shipped(unittest.TestCase):
     def test_the_update_playbook_is_in_the_menu_and_graded(self):
         m = {x["name"]: x for x in playbooks.catalogue()}["multi-tenant-component-update"]
         self.assertEqual(m["requires_architecture"], ["multi-tenant"])
-        self.assertEqual(m["spec_fields"], ["playbook", "tenant", "component", "change"])
+        self.assertEqual(m["spec_fields"], ["playbook", "tenant", "component", "change", "content_source"])
         self.assertEqual(router.grade({"name": "x", "spec": "playbook: multi-tenant-component-update\ntenant: aplus"}), "medium")
+
+    def test_both_component_playbooks_point_at_dynamic_md(self):
+        for name in ("multi-tenant-component", "multi-tenant-component-update"):
+            text = (playbooks.PLAYBOOKS / name / "PLAYBOOK.md").read_text()
+            self.assertIn("DYNAMIC.md", text, name)
+        self.assertTrue((playbooks.PLAYBOOKS / "multi-tenant-component" / "DYNAMIC.md").exists())
 
     GENERATORS = ("make update-component", "make new-component", "gen-component")
     PROHIBITION = re.compile(r"never|don't|do not|not a source|skips?\b|out of bounds|no generator")

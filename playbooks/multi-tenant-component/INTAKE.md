@@ -7,17 +7,19 @@ All commands run from the workspace root as `python3 ~/.kiro/skills/kiro-command
    PascalCase component name, the source folder and `files_to_read`. Exit 2 means unknown or ambiguous: relay its message
    and candidates, ask which one. No tenant in the URL and none given: ask (the tenant codes this workspace recorded:
    `python3 scripts/tenants.py`; or both).
-2. **Read** every file in `files_to_read` (component, styles, stories). Note what an editor can change: the variant prop
+2. **Kind.** `python3 scripts/classify.py <Name> --tenant <code>`. Show the user its evidence and what it found reusable in
+   one or two lines. When `ask` is true, ask which it is: static, collection, search or filter. Remember the answer.
+3. **Read** every file in `files_to_read` (component, styles, stories). Note what an editor can change: the variant prop
    and its values, text fields, media, repeatable items, links/CTAs.
-3. **Draft.** `intake.py draft <url|Name> [--tenant …] --ac "<criterion>" …`. Add one `--ac` per specific thing you found
+4. **Draft.** `intake.py draft <url|Name> [--tenant …] [--content-source collection|search|filter] --ac "<criterion>" …`. Add one `--ac` per specific thing you found
    that a reviewer can check, e.g. `Each variant renders: a, b, c`, `Adding then removing a card changes the rendered
    count`, `Image alt text comes from Strapi`. Three baseline criteria are always added; don't repeat them. Keep it to the
    criteria and spec fields. Do NOT write the Strapi schema or GraphQL contract: Build derives and posts those for
    approval. Do not add anything you did not see in the source.
-4. **Confirm.** Show the draft verbatim and say which board it will land on: a one-tenant card goes on that tenant's own
+5. **Confirm.** Show the draft verbatim and say which board it will land on: a one-tenant card goes on that tenant's own
    board (`python3 scripts/tenants.py board <tenant>` prints it), a card for several tenants on the workspace default. Do
    not file without a clear yes. File it ONCE.
-5. **File.** Repeat the same `draft` command with `--create` (it picks the board itself; add `--config-name <board>` only
+6. **File.** Repeat the same `draft` command with `--create` (it picks the board itself; add `--config-name <board>` only
    if the user names a different one). It refuses when any board already has a card for the component; relay that and stop
    unless the user explicitly wants a second card (`--force`). Report the issue URL and say the next step: `/kc run`.
 Rules: one component per card (both tenants: one card with `--tenant primax,aplus`). Never edit an existing issue; never

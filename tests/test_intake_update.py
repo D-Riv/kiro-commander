@@ -38,6 +38,8 @@ class Update(tp.Preflight):
         self.env["KC_T"] = str(self.t)
         self.add("cms", "package.json", json.dumps({"dependencies": {"@strapi/strapi": "5"}}))
         self.add("cms", "src/components/sections/comparison-box.json", "{}")
+        self.add("cms", "src/components/dynamic/post-feed.json", "{}")
+        self.add("aplus-fe", "src/common/components/sections/PostFeedSection.tsx", "export const PostFeedSection = () => null\n")
         self.add("api", "go.mod", "module x\n")
         self.add("api", "internal/graphql/comparison_box.go", "package g\n")
         self.add("api", "internal/graphql/other_thing.go", "package g\n")
@@ -80,6 +82,19 @@ class Update(tp.Preflight):
                 self.assertEqual(d["layers"]["frontends"]["primax"]["files"], [])
                 self.assertEqual(d["consumers"], ["aplus"])
                 self.assertEqual(d["layers"]["strapi"]["base"], "dev")
+
+    def test_a_component_in_strapis_dynamic_folder_is_flagged_and_its_update_card_says_where_content_comes_from(self):
+        d = json.loads(self.run_py("wired", "PostFeed").stdout)
+        self.assertTrue(d["dynamic"])
+        self.assertFalse(json.loads(self.run_py("wired", "ComparisonBox").stdout)["dynamic"])
+        r = self.run_py("update", "PostFeed", "--tenant", "aplus", "--change", "add a third layout")
+        self.assertIn("content_source: collection", r.stdout)
+        self.assertIn("Content comes from", r.stdout)
+        self.assertIn("still shows exactly what the BFF's content feed", r.stdout)
+        static = self.run_py("update", "ComparisonBox", "--tenant", "aplus", "--change", "x").stdout
+        self.assertNotIn("content_source", static)
+        forced = self.run_py("update", "PostFeed", "--tenant", "aplus", "--change", "x", "--content-source", "static").stdout
+        self.assertNotIn("content_source", forced)
 
     def test_a_component_that_exists_nowhere_is_not_wired(self):
         d = json.loads(self.run_py("wired", "BrandNewThing").stdout)

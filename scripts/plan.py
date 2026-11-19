@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """plan.py — post the approval plan for a card in one fixed, readable layout.
 
-  plan.py [--config-name N | --config P] post <id> --file <path|-> [--playbook <name>]
+  plan.py [--config-name N | --config P] post <id> --file <path|-> [--playbook <name>] [--data-source collection|search|filter]
   plan.py check --file <path|->            validate only (exit 2 with what is missing)
 
 The body is the plan's markdown, written by the Build lane with these `##` sections (any emoji
@@ -10,7 +10,8 @@ Risks. "Where it goes" must name the Strapi content type (an `api::<name>.<name>
 dynamic zone, so the human approves WHERE the component lands, not just what it is. From the
 second plan on (after a `not approved: <reason>`), a "What changed" section is also required. A playbook can
 add sections (`--playbook`): `multi-tenant-component-update` also needs "What exists now" and "Impact", and an Impact that
-says BREAKING needs a "Migration" section too.
+says BREAKING needs a "Migration" section too. `--data-source collection|filter|search` adds a "Data source" section; for `search` the
+"Where it goes" names the route instead of a content type.
 `post` wraps the body with the plan marker, the revision number and the reply instructions, then
 comments it on the card through board.py. Refuses after 3 revisions. stdlib only.
 """
@@ -25,6 +26,8 @@ REQUIRED = ("Summary", "Where it goes", "Strapi schema", "GraphQL contract", "Fr
 # Playbooks that need more than the base sections. An update says what exists now and what it touches, and a
 # BREAKING one must also say how existing content is migrated.
 EXTRA = {"multi-tenant-component-update": ("What exists now", "Impact")}
+# A component whose content comes from a collection (feed, search, filter) also says where the data comes from.
+DATA_SOURCES = ("static", "collection", "search", "filter")
 UID = re.compile(r"api::[\w-]+\.[\w-]+")
 
 
@@ -47,9 +50,10 @@ def section(body: str, name: str) -> str:
     return "\n".join(out)
 
 
-def validate(body: str, revision: int, playbook: str | None = None) -> None:
+def validate(body: str, revision: int, playbook: str | None = None, data_source: str | None = None) -> None:
     have = headings(body)
-    need = list(REQUIRED) + list(EXTRA.get(playbook or "", ())) + (["What changed"] if revision > 1 else [])
+    need = (list(REQUIRED) + list(EXTRA.get(playbook or "", ())) + (["Data source"] if data_source in ("collection", "search", "filter") else [])
+            + (["What changed"] if revision > 1 else []))
     missing = [n for n in need if not any(h.startswith(n.lower()) for h in have)]
     if missing:
         raise PlanError("plan is missing section(s): " + ", ".join(missing) + ". Add each as a `## <name>` heading.")
@@ -57,6 +61,10 @@ def validate(body: str, revision: int, playbook: str | None = None) -> None:
         raise PlanError("the Impact section says BREAKING, so the plan needs a `## Migration` section: how existing content and "
                         "consumers move over, in what order, and how to roll back")
     where = section(body, "Where it goes")
+    if data_source == "search":
+        if not re.search(r"(^|\s|`)/[a-z][\w/-]*", where):  # a search results page is a route, not a content type
+            raise PlanError("for a search page, 'Where it goes' must name the route (for example `/search`)")
+        return
     if not UID.search(where):
         raise PlanError("'Where it goes' must name the Strapi content type uid(s), e.g. `api::page.page` "
                         "(or say 'no Strapi change' with the layer that does change, using the uid of the type that holds the zone).")
@@ -84,23 +92,25 @@ def main(argv: list[str]) -> int:
     c = sub.add_parser("check")
     c.add_argument("--file", required=True)
     c.add_argument("--playbook", help="the card's playbook, for the sections it adds")
+    c.add_argument("--data-source", choices=DATA_SOURCES, help="the card's content_source (collection, search and filter add a Data source section)")
     c.add_argument("--revision", type=int, default=1)
     p = sub.add_parser("post")
     p.add_argument("item_id")
     p.add_argument("--file", required=True)
     p.add_argument("--playbook", help="the card's playbook (e.g. multi-tenant-component-update), for the sections it adds")
+    p.add_argument("--data-source", choices=DATA_SOURCES, help="the card's content_source (collection, search and filter add a Data source section)")
     a = ap.parse_args(argv)
     cfg = (["--config-name", a.config_name] if a.config_name else []) + (["--config", a.config] if a.config else [])
     try:
         body = read_body(a.file)
         if a.cmd == "check":
-            validate(body, a.revision, a.playbook)
+            validate(body, a.revision, a.playbook, a.data_source)
             print("plan ok")
             return 0
         revision = approval.decide(approval.fetch(cfg, a.item_id))["revision"] + 1
         if revision > approval.MAX_REVISIONS + 1:
             raise PlanError(f"already {approval.MAX_REVISIONS} revisions: set the card Blocked and ask the user in chat")
-        validate(body, revision, a.playbook)
+        validate(body, revision, a.playbook, a.data_source)
     except PlanError as e:
         print(f"plan: {e}", file=sys.stderr)
         return 2

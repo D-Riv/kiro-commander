@@ -86,6 +86,8 @@ here stop your work.
    gate removes it once the PR is merged (`merge_gate.sh` → `cleanup-wt.py --managed-only`).
    Commit everything: a worktree with uncommitted changes is kept. Exit.
 
+When the card's spec has a `content_source:` other than static, post the plan with `plan.py post --data-source <that value>`
+and follow the playbook's DYNAMIC.md.
 ## Lifecycle (revise the plan — the human replied `not approved: …`)
 The orchestrator hands you the reviewer's reason. Re-run only the discovery the reason touches, update the
 plan, and post it with `plan.py post` including a **What changed** section that quotes the reason.

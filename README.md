@@ -507,6 +507,12 @@ same for all of them. List what's installed any time with `python3 ~/.kiro/skill
 | `multi-tenant-component` | One existing Storybook component → Strapi → Go BFF → Primax / Advisors Plus frontends. Follows the workspace `component-integration` skill and each repo's steering, with the plan approval gate and one draft PR per changed repo. Needs a multi-tenant workspace. |
 | `multi-tenant-component-update` | Change a component that is already wired (a new field or variant, a fixed mapping, a rework) across the layers it lives in. You give it the component's name, the tenant and what to change; no Storybook URL needed. Every edit is made by hand (no generator scripts), and the plan says whether the change is additive or **breaking** (a breaking one needs a migration plan and your explicit approval). Needs a multi-tenant workspace. |
 
+**Component kinds.** Both component playbooks first ask where a component's content comes from: `static` (editors fill every
+field), `collection` (a feed: Strapi holds settings only, the cards come from a content collection), `search` (the `/search`
+page) or `filter` (a filter bar over a feed). `scripts/classify.py <Component> --tenant <code>` guesses from the Storybook
+source and says what can be reused from another tenant or an existing `dynamic.*` Strapi component; intake asks you to confirm
+when it is unsure, and the card records a `content_source:` line. `playbooks/multi-tenant-component/DYNAMIC.md` explains how each
+kind is built, planned (a "Data source" section), tested and reviewed. Forms, header/footer and video embeds are not covered yet.
 **How a card gets its playbook.** You choose it when you create the card, and it is written into the card as a
 `playbook: <name>` line. `/kc add` shows a numbered list ("1. multi-tenant-component … 0. a plain task with no playbook");
 reply with a number, or give it what the playbook takes and it skips the menu (`/kc add <storybook url>` goes straight to the
