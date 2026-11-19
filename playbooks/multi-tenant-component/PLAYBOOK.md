@@ -29,7 +29,7 @@ and never commit there.
 |---|---|
 | Every layer | `<ws>/.kiro/skills/component-integration/SKILL.md` and `REFERENCE.md` (R1–R9) · `<ws>/.kiro/steering/coding-standards.md` |
 | Strapi | `strapi-mt-be-app/.kiro/steering/component-authoring-ux.md`, `strapi-best-practices.md` |
-| BFF | `bff-api-layer/.kiro/steering/coding-standards.md`, `testing.md`, `security-checklist.md` · `docs/component-setup/COMPONENT-INTEGRATION.md`, `UPDATING-A-COMPONENT.md` · `docs/contracts/DATA-GOVERNANCE.md` (renames and removals) |
+| BFF | `bff-api-layer/.kiro/steering/coding-standards.md`, `testing.md`, `security-checklist.md` · `docs/component-setup/COMPONENT-INTEGRATION.md`, `docs/contracts/DATA-GOVERNANCE.md` (renames and removals) |
 | Frontend | `<fe>/.kiro/steering/bff-integration.md`, `dry-and-reusability.md`, `nextjs-project-structure.md`, `testing.md`, `tech-stack.md`, `dependency-management.md` |
 | Storybook (read-only) | the component source and stories; `storybook-app/.kiro/steering/components.md` only when a prop's meaning is unclear |
 
@@ -122,8 +122,8 @@ already have it; another tenant starts consuming it). Only layers that change ge
 branch and PR. Record the UI-library versions: pinned in each frontend, latest
 published (`npm view tenara-ui-components version`), and the `storybook-app` source version.
 
-If the card is really a change to an existing component (not a new one), follow
-`UPDATING-A-COMPONENT.md` and the cross-tenant check in non-negotiable 8.
+If the card is really a change to an existing component (not a new one), it belongs to the
+`multi-tenant-component-update` playbook (hand edits only; never the BFF's update generator or its guide's script section).
 
 ### 1. The approval gate (the one human stop)
 Write nothing to any repo yet. Write the plan as markdown with these `##` sections, in this

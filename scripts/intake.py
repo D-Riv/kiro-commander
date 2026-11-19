@@ -5,6 +5,11 @@
       JSON: tenant, component (real PascalCase), source folder, and the files to read.
   intake.py draft   <url|Name> [--tenant …] [--ac "extra criterion"]… [--create] [--force] [--config-name N]
       prints the card (title + body). With --create it files it on the board via board.py.
+  intake.py wired   <Name>
+      JSON: where the component already exists (Strapi schema, BFF, each tenant frontend) on each repo's base branch.
+  intake.py update  <Name> --tenant T --change "what to change" [--ac …]… [--create] [--force] [--config-name N]
+      the same draft/create flow for an UPDATE card (`multi-tenant-component-update`): no Storybook URL needed; refuses
+      a component that isn't wired anywhere yet (that is a new component).
 
 The Storybook story id lowercases the name (`tenants-advisors-plus-components-featurecards--default`),
 so the real name is looked up in the component folders under `<storybook>/src/components/molecules/`.
@@ -95,6 +100,84 @@ def draft(r: dict, extra_ac: list[str]) -> dict:
     return {"title": f"{r['component']} → Strapi/BFF/FE ({r['tenant']})", "body": body}
 
 
+def names(name: str) -> tuple[str, str, str]:
+    """(PascalCase, kebab-case, snake_case) of a component name given in any of those shapes or as words."""
+    words = re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", name.strip())
+    if not words or not re.fullmatch(r"[A-Za-z0-9 _-]+", name.strip()):
+        raise IntakeError(f"'{name}' is not a component name")
+    low = [w.lower() for w in words]
+    return "".join(w.capitalize() for w in low), "-".join(low), "_".join(low)
+
+
+def _tree(path: Path, ref: str) -> list[str]:
+    r = subprocess.run(["git", "-C", str(path), "ls-tree", "-r", "--name-only", ref], capture_output=True, text=True)
+    return r.stdout.splitlines() if r.returncode == 0 else []
+
+
+def _grep(path: Path, ref: str, word: str, where: str) -> list[str]:
+    r = subprocess.run(["git", "-C", str(path), "grep", "-l", "-w", word, ref, "--", where], capture_output=True, text=True)
+    return [l.split(":", 1)[1] for l in r.stdout.splitlines() if ":" in l]
+
+
+def wired(component: str, root: Path) -> dict:
+    """Where the component already exists, read from each repo's base branch (never the checked-out branch)."""
+    import base_branch, tenants, verify_detect
+    pascal, kebab, snake = names(component)
+    local = dict(verify_detect.workspace_repos(root))
+    out: dict = {"component": pascal, "kebab": kebab, "layers": {"strapi": None, "bff": None, "frontends": {}}}
+    def look(path: Path):
+        base = base_branch.resolve(path)[0]
+        return base, f"origin/{base}"
+    for slug, path in sorted(local.items()):
+        kind = verify_detect.repo_kind(path)
+        if kind.startswith("strapi"):
+            base, ref = look(path)
+            hits = [f for f in _tree(path, ref) if re.search(rf"(^|/)src/components/.+/{re.escape(kebab)}\.json$", f)]
+            if hits:
+                out["layers"]["strapi"] = {"repo": slug, "base": base, "files": hits[:12]}
+        elif kind == "go service":
+            base, ref = look(path)
+            hits = [f for f in _tree(path, ref) if kebab in f.lower() or snake in f.lower()]
+            if hits:
+                out["layers"]["bff"] = {"repo": slug, "base": base, "files": hits[:15]}
+    for code, t in tenants.resolve(root).items():
+        path = Path(t["path"]) if t.get("path") else None
+        if not path or not path.is_dir():
+            continue
+        base, ref = look(path)
+        files = [f for f in _tree(path, ref) if (pascal.lower() in f.lower() or kebab in f.lower()) and f.startswith(("src/", "app/"))]
+        files += [f for f in _grep(path, ref, pascal, "src") if f not in files]
+        out["layers"]["frontends"][code] = {"repo": t["repo"], "base": base, "files": files[:15]}
+    layers = out["layers"]
+    out["wired"] = bool(layers["strapi"] or layers["bff"] or any(v["files"] for v in layers["frontends"].values()))
+    out["consumers"] = sorted(c for c, v in layers["frontends"].items() if v["files"])
+    return out
+
+
+def draft_update(component: str, tenant: str, change: str, extra_ac: list[str], found: dict) -> dict:
+    change = " ".join(change.split())
+    if not change:
+        raise IntakeError("say what to change (--change)")
+    codes = tenant.split(",")
+    acs = [f"{change}: works end to end (Strapi → BFF → {', '.join(codes)} frontend) and the published page renders it",
+           "Content that already exists for this component keeps rendering unchanged (nothing existing breaks)",
+           "Every other tenant that uses this component is unaffected, or the plan lists what it needs"] + [a.strip() for a in extra_ac if a.strip()]
+    layers = found["layers"]
+    here = [n for n, v in (("Strapi", layers["strapi"]), ("BFF", layers["bff"])) if v] + [f"{c} frontend" for c, v in layers["frontends"].items() if v["files"]]
+    missing = [c for c in codes if not layers["frontends"].get(c, {}).get("files")]
+    body = (f"## 🔧 Update {component} · {', '.join(codes)}\n\n"
+            f"| | |\n|---|---|\n| **Component** | `{component}` (already built) |\n| **Tenant frontend(s) to change** | {', '.join(codes)} |\n"
+            f"| **Already wired in** | {', '.join(here) or 'nothing found'} |\n"
+            f"| **Other tenants using it** | {', '.join(c for c in found['consumers'] if c not in codes) or 'none found'} |\n\n"
+            f"### 📋 Card spec (read by the pipeline)\n```yaml\nplaybook: multi-tenant-component-update\ntenant: {tenant}\n"
+            f"component: {component}\nchange: {change}\n```\n\n"
+            "### ✅ Acceptance criteria\n" + "\n".join(f"- [ ] {a}" for a in acs) + "\n\n"
+            + (f"> Note: {', '.join(missing)} doesn't render this component yet, so this update also adds it there.\n\n" if missing else "")
+            + "> Next: `/kc run`. The agent posts a plan (what exists now, what changes, who is affected, and whether it is breaking) "
+            "for your `approved` before it writes any code.")
+    return {"title": f"{component} update ({tenant}): {change[:60]}", "body": body}
+
+
 def _board(args: list[str]) -> str:
     p = subprocess.run([sys.executable, str(BOARD), *args], capture_output=True, text=True)
     if p.returncode != 0:
@@ -113,6 +196,34 @@ def create(card: dict, component: str, cfg: list[str], force: bool, scan: list[s
     return json.loads(_board([*cfg, "create-card", card["title"], card["body"]]) or "{}")
 
 
+def _wired_or_update(a) -> int:
+    import tenants
+    root = Path(a.root).expanduser().resolve() if a.root else (reg.find_workspace_root() or Path.cwd())
+    found = wired(a.target, root)
+    if a.cmd == "wired":
+        print(json.dumps(found, indent=2))
+        return 0
+    known = tenants.resolve(root)
+    codes = [c.strip() for c in a.tenant.split(",") if c.strip()]
+    bad = [c for c in codes if c not in known]
+    if not codes or bad:
+        raise IntakeError(f"unknown tenant {', '.join(bad) or '(none)'}; this workspace has: {', '.join(known) or 'none recorded (run onboard)'}")
+    if not found["wired"]:
+        raise IntakeError(f"{found['component']} isn't wired in any layer on its base branch, so it looks new: use the multi-tenant-component playbook "
+                          "(a Storybook URL) instead of an update")
+    card = draft_update(found["component"], ",".join(codes), a.change, a.ac, found)
+    print(card["title"] + "\n\n" + card["body"])
+    if a.create:
+        scan = ["--config", a.config] if a.config else []
+        name = a.config_name
+        if not scan and not name:
+            name = tenants.board_for(root, codes)
+            if name:
+                print(f"\nfiling on board '{name}'")
+        print("\nfiled:", json.dumps(create(card, found["component"], scan or (["--config-name", name] if name else []), a.force, scan)))
+    return 0
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -121,6 +232,19 @@ def main(argv: list[str]) -> int:
         s.add_argument("target")
         s.add_argument("--tenant")
         s.add_argument("--storybook", default="storybook-app")
+    w = sub.add_parser("wired")
+    w.add_argument("target")
+    w.add_argument("--root")
+    u = sub.add_parser("update")
+    u.add_argument("target")
+    u.add_argument("--tenant", required=True)
+    u.add_argument("--change", required=True)
+    u.add_argument("--ac", action="append", default=[])
+    u.add_argument("--create", action="store_true")
+    u.add_argument("--force", action="store_true")
+    u.add_argument("--config-name")
+    u.add_argument("--config")
+    u.add_argument("--root")
     d = sub.choices["draft"]
     d.add_argument("--ac", action="append", default=[])
     d.add_argument("--create", action="store_true")
@@ -129,6 +253,8 @@ def main(argv: list[str]) -> int:
     d.add_argument("--config", help="one board config file (tests); used for the duplicate scan and filing")
     a = ap.parse_args(argv)
     try:
+        if a.cmd in ("wired", "update"):
+            return _wired_or_update(a)
         r = resolve(a.target, a.tenant, Path(a.storybook).resolve())
         if a.cmd == "resolve":
             print(json.dumps(r, indent=2))

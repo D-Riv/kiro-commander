@@ -4,6 +4,7 @@ playbook is complete.
     python3 tests/test_playbooks.py
 """
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -38,6 +39,28 @@ class Shipped(unittest.TestCase):
     def test_every_shipped_playbook_is_complete(self):
         r = cli("validate")
         self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_the_update_playbook_is_in_the_menu_and_graded(self):
+        m = {x["name"]: x for x in playbooks.catalogue()}["multi-tenant-component-update"]
+        self.assertEqual(m["requires_architecture"], ["multi-tenant"])
+        self.assertEqual(m["spec_fields"], ["playbook", "tenant", "component", "change"])
+        self.assertEqual(router.grade({"name": "x", "spec": "playbook: multi-tenant-component-update\ntenant: aplus"}), "medium")
+
+    GENERATORS = ("make update-component", "make new-component", "gen-component")
+    PROHIBITION = re.compile(r"never|don't|do not|not a source|skips?\b|out of bounds|no generator")
+
+    def test_no_playbook_tells_the_agent_to_run_a_generator(self):
+        """Guard: the BFF generators are outdated. Any mention of one in a playbook must be a prohibition."""
+        mentions = 0
+        for f in (PACK / "playbooks").glob("*/*.md"):
+            for n, line in enumerate(f.read_text().splitlines(), 1):
+                if any(g in line for g in self.GENERATORS):
+                    mentions += 1
+                    self.assertRegex(line.lower(), self.PROHIBITION, f"{f.relative_to(PACK)}:{n} mentions a generator without forbidding it: {line.strip()}")
+        self.assertGreater(mentions, 0, "the guard found nothing to check: has the wording moved?")
+        # the check itself can fail
+        self.assertIsNone(self.PROHIBITION.search("run make update-component name=x"))
+        self.assertIsNotNone(self.PROHIBITION.search("never run make update-component"))
 
     def test_the_multi_tenant_playbook_is_in_the_menu(self):
         names = [m["name"] for m in playbooks.catalogue()]

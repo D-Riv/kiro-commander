@@ -61,7 +61,7 @@ Run all of these on top of /self-review; each failure is a finding.
 | Secrets and hygiene | no tokens, `.env` values or credentials in the diff, logs or the PR; lockfile changes match the intended packages; no screenshots committed to the PR branch (QA keeps those on the `kc-evidence` branch) | must |
 | Every "not verified" item | Build's `unverified` entries: verify each yourself, or carry it as a finding (the end-to-end ones are QA's, next) | should |
 | Tests exist for the new logic | each repo's new behaviour has a unit test that fails if the change is reverted (and BFF tests per the playbook); UI components have stories | should |
-| Playbook checklist | for a `multi-tenant-component` card, the playbook's "Review checklist" in full | per item |
+| Playbook checklist | the card's playbook's "Review checklist" in full (for `multi-tenant-component-update`, the update playbook's own list plus the base playbook's) | per item |
 Classify every finding as one of: **Gap** (an AC is missing), **Bug**, **Verification miss** (may be right, but the
 evidence doesn't prove it), **Scope drift**, **Over-engineering** (always *should*, never *must*; a simplification
 that would cut validation, security, data-loss protection or accessibility is not a finding). Give each a stable

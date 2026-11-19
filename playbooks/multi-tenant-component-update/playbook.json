@@ -1,0 +1,16 @@
+{
+  "name": "multi-tenant-component-update",
+  "title": "Change a component that is already wired through Strapi, the BFF and a tenant frontend",
+  "summary": "Adds a field or variant, fixes a mapping, or reworks an existing component across the layers it lives in, by hand, without breaking content that already exists.",
+  "use_when": [
+    "an existing component needs a new field, a new variant value, or a changed mapping",
+    "an existing component has a bug in how the BFF or a frontend maps it",
+    "a component's Storybook version gained a prop that should now be editable in Strapi"
+  ],
+  "input": "the component's name, the tenant, and what to change (a Storybook URL only if the change comes from the UI library)",
+  "spec_fields": ["playbook", "tenant", "component", "change"],
+  "intake": "INTAKE.md",
+  "requires_architecture": ["multi-tenant"],
+  "min_grade": "medium",
+  "status": "stable"
+}

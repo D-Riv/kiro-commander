@@ -70,6 +70,41 @@ class Validate(unittest.TestCase):
             plan.validate(body, 1)
 
 
+UPDATE_PLAN = GOOD + """## What exists now
+| layer | now | change |
+## Impact
+Additive: aplus and primax both consume the component; neither breaks.
+"""
+
+
+class UpdatePlaybook(unittest.TestCase):
+    def test_an_update_plan_needs_what_exists_now_and_impact(self):
+        plan.validate(UPDATE_PLAN, 1, "multi-tenant-component-update")
+        plan.validate(GOOD, 1)  # the base playbook is unchanged
+        for drop, why in (("## What exists now\n| layer | now | change |\n", "What exists now"), ("## Impact\nAdditive: aplus and primax both consume the component; neither breaks.\n", "Impact")):
+            with self.subTest(why):
+                with self.assertRaisesRegex(plan.PlanError, why):
+                    plan.validate(UPDATE_PLAN.replace(drop, ""), 1, "multi-tenant-component-update")
+
+    def test_a_base_plan_is_not_asked_for_update_sections(self):
+        plan.validate(GOOD, 1, "multi-tenant-component")
+
+    def test_breaking_needs_a_migration_plan(self):
+        breaking = UPDATE_PLAN.replace("Additive:", "BREAKING: renames `title` to `heading`;")
+        with self.assertRaisesRegex(plan.PlanError, "Migration"):
+            plan.validate(breaking, 1, "multi-tenant-component-update")
+        plan.validate(breaking + "## Migration\n1. ship the BFF alias first\n2. migrate content\n3. drop the alias\n", 1, "multi-tenant-component-update")
+        plan.validate(UPDATE_PLAN.replace("Additive:", "Not breaking:"), 1, "multi-tenant-component-update")  # lowercase word never triggers it
+
+    def test_cli_passes_the_playbook(self):
+        f = Path(tempfile.mkdtemp(), "p.md"); f.write_text(GOOD)
+        run = lambda *a: subprocess.run([sys.executable, str(PACK / "scripts/plan.py"), "check", "--file", str(f), *a], capture_output=True, text=True)
+        self.assertEqual(run().returncode, 0)
+        r = run("--playbook", "multi-tenant-component-update")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("What exists now", r.stderr)
+
+
 class Post(unittest.TestCase):
     def setUp(self):
         self.t = tempfile.mkdtemp()

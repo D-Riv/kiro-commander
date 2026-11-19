@@ -505,11 +505,12 @@ same for all of them. List what's installed any time with `python3 ~/.kiro/skill
 | Playbook | What it builds |
 |---|---|
 | `multi-tenant-component` | One existing Storybook component → Strapi → Go BFF → Primax / Advisors Plus frontends. Follows the workspace `component-integration` skill and each repo's steering, with the plan approval gate and one draft PR per changed repo. Needs a multi-tenant workspace. |
+| `multi-tenant-component-update` | Change a component that is already wired (a new field or variant, a fixed mapping, a rework) across the layers it lives in. You give it the component's name, the tenant and what to change; no Storybook URL needed. Every edit is made by hand (no generator scripts), and the plan says whether the change is additive or **breaking** (a breaking one needs a migration plan and your explicit approval). Needs a multi-tenant workspace. |
 
 **How a card gets its playbook.** You choose it when you create the card, and it is written into the card as a
 `playbook: <name>` line. `/kc add` shows a numbered list ("1. multi-tenant-component … 0. a plain task with no playbook");
 reply with a number, or give it what the playbook takes and it skips the menu (`/kc add <storybook url>` goes straight to the
-component playbook). A card with no playbook line runs the generic Build → Review → QA flow (same scoring, loop and final approval).
+component playbook; for an update you give the component's name, the tenant and what to change). A card with no playbook line runs the generic Build → Review → QA flow (same scoring, loop and final approval).
 
 **Card spec fields** (`/kc add` writes these for you; the issue body can hold other text around them):
 

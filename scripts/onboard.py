@@ -228,24 +228,6 @@ ARCH_KEYS = ("architecture", "tenants")
 ARCHITECTURES = ("multi-tenant", "single", "shared-board")
 
 
-def repo_kind(path: Path) -> str:
-    """A hint for the onboarding questions: what a repo in the workspace looks like (never used to decide anything)."""
-    try:
-        pkg = json.loads((path / "package.json").read_text()) if (path / "package.json").exists() else {}
-    except json.JSONDecodeError:
-        pkg = {}
-    deps = {**(pkg.get("dependencies") or {}), **(pkg.get("devDependencies") or {})}
-    if "@strapi/strapi" in deps:
-        return "strapi (CMS)"
-    if (path / "go.mod").exists():
-        return "go service"
-    if (path / ".storybook").is_dir():
-        return "storybook (component library)"
-    if "next" in deps:
-        return "nextjs frontend"
-    return "node app" if pkg else "other"
-
-
 def set_architecture(root: Path, arch: str, tenant_args: list[str], default: str | None, write: bool) -> None:
     """Record how this workspace is laid out, so cards land on the right board and the playbook knows which repo is
     which tenant's frontend. Boards must already be bound (onboard each board repo first)."""
@@ -592,7 +574,7 @@ def main(argv):
             "library": reg.list_configs(),
             "architecture": bindings.get("architecture"),
             "tenants": bindings.get("tenants") or {},
-            "repos": [{"slug": slug, "path": str(path), "kind": repo_kind(path),
+            "repos": [{"slug": slug, "path": str(path), "kind": verify_detect.repo_kind(path),
                        "branch": preflight.out(path, "branch", "--show-current")}
                       for slug, path in verify_detect.workspace_repos(root)],
             "bases": base_branch.workspace(root, "dev"),  # per repo: the branch PRs would target, with a note when it isn't dev

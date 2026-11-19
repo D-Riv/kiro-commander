@@ -57,6 +57,24 @@ def github_slug(path: Path) -> str:
     return m.group(1) if m else ""
 
 
+def repo_kind(path: Path) -> str:
+    """A hint for the onboarding questions: what a repo in the workspace looks like (never used to decide anything)."""
+    try:
+        pkg = json.loads((path / "package.json").read_text()) if (path / "package.json").exists() else {}
+    except json.JSONDecodeError:
+        pkg = {}
+    deps = {**(pkg.get("dependencies") or {}), **(pkg.get("devDependencies") or {})}
+    if "@strapi/strapi" in deps:
+        return "strapi (CMS)"
+    if (path / "go.mod").exists():
+        return "go service"
+    if (path / ".storybook").is_dir():
+        return "storybook (component library)"
+    if "next" in deps:
+        return "nextjs frontend"
+    return "node app" if pkg else "other"
+
+
 def _node(path: Path) -> tuple[list[str], list[str]]:
     pkg = json.loads((path / "package.json").read_text())
     scripts = pkg.get("scripts") or {}

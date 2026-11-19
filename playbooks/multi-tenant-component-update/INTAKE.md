@@ -1,0 +1,24 @@
+# Intake: multi-tenant-component-update (name + change → card)
+How the orchestrator drafts and files a card that changes a component that already exists (`/kc add`, once this playbook
+is chosen). Board work only: you help write ONE card and file it. You never write code and never start a run.
+**What the user gives you:** the component's name, the tenant, and what to change. A Storybook URL is NOT needed. Ask for it
+only when the change comes from the UI library itself (a new prop or variant in Storybook).
+All commands run from the workspace root as `python3 ~/.kiro/skills/kiro-commander/scripts/intake.py …`.
+1. **Ask for what's missing, in one short message:** the component name; which tenant's frontend this is for (the codes this
+   workspace recorded: `python3 scripts/tenants.py`); and the change in a sentence or two. Don't ask for more.
+2. **Find it.** `intake.py wired <Name>` reads each layer's base branch and says where the component already exists (Strapi
+   schema, BFF, each tenant's frontend) and which tenants already use it. Tell the user what you found in one line per layer.
+   If it isn't wired anywhere, say it looks new and offer the `multi-tenant-component` playbook (option 1) instead.
+3. **Understand the change enough to write checkable criteria.** Read the files `wired` listed for the layers the change
+   touches. Then offer 2-4 acceptance criteria that a reviewer could check (what an editor can now do, what the page must
+   show, what must not change). Examples: `The footnote is hidden when it is empty`, `Both new variants render and switch from Strapi`.
+4. **Draft.** `intake.py update <Name> --tenant <code[,code]> --change "<one line>" --ac "<criterion>" …`. Three baseline
+   criteria are added for you (the change works end to end, existing content keeps rendering, other tenants are unaffected or
+   listed); don't repeat them. Do NOT write the schema, the migration or the GraphQL here: Build posts those as a plan for approval.
+5. **Confirm.** Show the draft verbatim and say which board it lands on (the tenant's own). If the card says the tenant doesn't
+   render the component yet, say that too. Do not file without a clear yes. File it ONCE.
+6. **File.** Repeat the same `update` command with `--create`. It refuses when any board already has an open card for the
+   component; relay that and stop unless the user wants a second card (`--force`). Report the issue URL and the next step: `/kc run`.
+Rules: one component per card. A rename, removal or new required field is allowed, but the plan will be marked BREAKING and needs a
+migration plan and your explicit approval; tell the user that when the change sounds breaking. Never edit an existing issue; never
+move a card out of Backlog.
