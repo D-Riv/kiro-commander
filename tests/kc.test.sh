@@ -14,7 +14,7 @@ PATH="$T/bin:$PATH" bash "$PACK/scripts/kc.sh"
 [ "$(cat "$T/called")" = "kiro-cli chat --v3 --agent kiro-commander" ] || fail "kc must start the agent on v3"
 PATH="$T/bin:$PATH" bash "$PACK/scripts/kc.sh" "run status please"
 [ "$(cat "$T/called")" = "kiro-cli chat --v3 --agent kiro-commander run status please" ] || fail "kc must pass a prompt through"
-for args in "onboard" "add http://localhost:6006/?path=/story/x--default --tenant aplus" "run --low" "status" "stop"; do
+for args in "onboard" "add http://localhost:6006/?path=/story/x--default --tenant aplus" "review https://github.com/acme/web/pull/7" "run --low" "status" "stop"; do
   # shellcheck disable=SC2086
   PATH="$T/bin:$PATH" bash "$PACK/scripts/kc.sh" $args
   [ "$(cat "$T/called")" = "kiro-cli chat --v3 --agent kiro-commander /kiro-commander $args" ] || fail "kc $args must start the agent on /kiro-commander $args"
@@ -23,7 +23,7 @@ PATH="$T/bin:$PATH" bash "$PACK/scripts/kc.sh" "run the status check"
 [ "$(cat "$T/called")" = "kiro-cli chat --v3 --agent kiro-commander run the status check" ] || fail "a sentence starting with a verb word must stay a plain prompt"
 # typos of a command stop with a hint instead of opening a chat; real messages still go through
 rm -f "$T/called"
-for pair in "doctore:doctor" "stauts:status" "dcotor:doctor" "updat:update" "onbaord:onboard"; do
+for pair in "doctore:doctor" "stauts:status" "dcotor:doctor" "updat:update" "onbaord:onboard" "reveiw:review"; do
   typo="${pair%%:*}"; want="${pair##*:}"
   msg="$(PATH="$T/bin:$PATH" bash "$PACK/scripts/kc.sh" "$typo" 2>&1)" && fail "kc $typo must not succeed"
   echo "$msg" | grep -q "Did you mean: kc $want" || fail "kc $typo should suggest kc $want, got: $msg"

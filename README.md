@@ -206,7 +206,7 @@ Two shell commands (typed in your terminal, not in the chat):
 
 | Command | What it does |
 |---|---|
-| `kc doctor` | Checks kiro-cli (3.x), git, `gh` login, Python, that the four agents are installed, current and valid, and, in an onboarded workspace, the tools and secrets your repos need, QA's Strapi login file and database, and the QA ports. Prints the exact fix for each problem. Read-only, offline, never prints a secret. Exit code 1 if anything blocks a run. |
+| `kc doctor` | Checks kiro-cli (3.x), git, `gh` login, Python, that the five agents are installed, current and valid, and, in an onboarded workspace, the tools and secrets your repos need, QA's Strapi login file and database, and the QA ports. Prints the exact fix for each problem. Read-only, offline, never prints a secret. Exit code 1 if anything blocks a run. |
 | `kc update` | Pulls the latest pack from its git remote (fast-forward only) and reinstalls it, agents included. Lists what changed. Refuses if you have local edits in the pack or its history has diverged, and never force-pulls. Restart any open `kc` session afterwards. |
 
 Run `kc doctor` first whenever something misbehaves, and after every `kc update`.
@@ -241,8 +241,8 @@ The agents need it in their environment, but you should never paste it into a ch
 ## Everyday commands
 
 Typed to the agent in a kiro-cli chat (`kc`), not into your shell. **`/kc` is shorthand for `/kiro-commander`:**
-`/kc onboard`, `/kc add <url>`, `/kc run`, `/kc status` and `/kc stop` do exactly what the long form does.
-From your terminal, the same verbs start the agent already running them: `kc onboard`, `kc add <url>`,
+`/kc onboard`, `/kc add <url>`, `/kc review <pr url>`, `/kc run`, `/kc status` and `/kc stop` do exactly what the long form does.
+From your terminal, the same verbs start the agent already running them: `kc onboard`, `kc add <url>`, `kc review <pr url>`,
 `kc run [--low|--high]`, `kc status`, `kc stop`. The chat stays open afterwards.
 A mistyped command (`kc doctore`) stops with "Did you mean: kc doctor?" instead of opening a chat. Any other text, or a quoted sentence, is sent to the agent as a message.
 (`./install.sh` puts a tiny `kc` skill beside the pack to make that work; start a new chat after installing.)
@@ -251,6 +251,7 @@ A mistyped command (`kc doctore`) stops with "Did you mean: kc doctor?" instead 
 |---|---|
 | `/kiro-commander onboard` (or `/kc onboard`) | One-time setup for a workspace. |
 | `/kiro-commander add [<input>]` | Create a ticket: shows a numbered list of playbooks (or skips it when your input points at one, e.g. a Storybook URL), drafts the spec and acceptance criteria, files it on your yes. |
+| `/kiro-commander review <pr url>` | Review someone else's GitHub PR: reads it with `gh`, runs the checks, previews one comment for your approval, then posts it. Run it again after the author pushes fixes. [Details](#reviewing-someone-elses-pr). |
 | `/kiro-commander run [--low\|--high] [--model <m>]` | Drain the board: Build → Review (looping until 5/5) → QA, then waits for your approval to merge. |
 | `/kiro-commander status` | Read-only snapshot of every ticket by lane, what's in flight, and why anything is blocked. |
 | `/kiro-commander stop` | Stop cleanly; the next `run` resumes. |
@@ -462,15 +463,16 @@ bash ~/.kiro/skills/kiro-commander/scripts/stack.sh down --name try
 
 ## Skills
 
-**9 skills (6 you type, 3 the board runs).** Faithfully ported from super-board,
+**10 skills (7 you type, 3 the board runs).** Faithfully ported from super-board,
 repurposed to the board + kiro-cli `subagent` architecture.
 
-**You type — 6 skills**
+**You type — 7 skills**
 
 | Skill | What it does |
 |---|---|
 | `kiro-commander` | Orchestrator: drains the board, grades + routes each ticket through Build → Review (looping to a 5/5) → QA, then merges after your approval. Verbs: `onboard · status · run · stop`. |
 | `cmdr-intake` | Creates a ready ticket: a numbered menu of playbooks (0 = a plain task), then that playbook's intake drafts the spec and acceptance criteria and files it on your yes (`/kiro-commander add`). |
+| `cmdr-pr-review` | Reviews someone else's GitHub PR with `gh` (own agent, read-only) and returns the findings for you to approve before anything is posted (`/kc review <pr url>`). |
 | `cmdr-collect` | Finds problems (issues, PRs, architecture) and files verified Backlog tickets. |
 | `cmdr-ui-refine` | Critique → refine loop that polishes one page or component. |
 | `cmdr-visual` | One self-contained HTML page: branch recap, plan, or codebase map. |
@@ -478,7 +480,7 @@ repurposed to the board + kiro-cli `subagent` architecture.
 
 **The board runs — 3 lanes**, each as its own kiro-cli agent (`agents/`, installed to
 `~/.kiro/agents` by `install.sh`). Start runs with `kc` (or `kiro-cli chat --v3 --agent kiro-commander`);
-the orchestrator can start only these three lanes, and each lane gets least-privilege
+the orchestrator can start only these three lanes (plus the read-only PR reviewer, below), and each lane gets least-privilege
 tools: only Review merges (through the gate), Review cannot write files, and none can
 force-push, push to a base branch, or read `.env` files.
 
@@ -496,6 +498,34 @@ field. You can read every handoff on the issue.
 | `cmdr-review` | Reviewer lane: own hypotheses first, remembers prior findings, SHA-pinned merge gate. |
 
 ---
+
+## Reviewing someone else's PR
+`/kc review <pr url>` (or `kc review <pr url>` from your terminal) reviews a pull request another dev wrote. It needs only `gh`
+logged in: no board, ticket or onboarding, and no score.
+```
+/kc review https://github.com/acme/web/pull/42
+```
+1. **It reads the PR** with `gh`: title, description, commits, changed files, the diff, and the issue it closes (that issue's
+   criteria and user story count as part of what the PR must do). It makes a scratch clone of the PR under
+   `~/.kiro/kiro-commander/pr-reviews/`; your own checkouts are never touched.
+2. **It reviews it** like `/self-review` does (repo rules, the stack checklists the diff touches, correctness, security, tenant
+   isolation, contract drift, accessibility, tests, size), plus: does the description match the diff, do the commits make sense,
+   is the scope clean. It runs the repo's own checks when the PR is a branch in the same repo. **A PR from a fork is read but its
+   code is never run.** It does not add tests or commits to the author's branch; a missing test is a finding.
+3. **You see the comment before anyone else does**: the exact markdown, in a block. Reply **post**, ask for edits
+   ("drop R3", "make R2 a suggestion", "say it more gently"), or drop it. Each edit shows a new preview, and a "post" only
+   covers the preview you saw (the text is checksummed; if the PR got new commits meanwhile it refuses and reviews again).
+4. **It posts one comment** on the PR: a summary, what was run, and the findings as a checklist (🔴 must fix, 🟡 should fix, 🟢
+   suggestions, questions, what looks good), each with a link to the line. It only ever comments: it never approves, requests
+   changes, merges or pushes. That click stays yours.
+5. **After the author pushes fixes, run it again.** It checks every earlier finding against the new commits and reviews only what
+   changed, then posts a short **round 2** comment: a table of earlier findings (✅ fixed, ❌ still open, ↩ withdrawn, each with a
+   note), anything new, and a one-line status (*Nothing left to fix* or *n items still to fix*). It also ticks the fixed items in the
+   earlier comment and links it forward, so you can scan the PR from the top: what was found, what was fixed, what is left.
+
+Re-reviews recognise your earlier review from a hidden marker in your own comments, so they work from any machine logged in to
+the same GitHub account, and a comment someone else posted never counts. `python3 scripts/pr_review.py` has the individual steps
+(`fetch`, `checkout`, `render`, `post`) if you want to run them by hand.
 
 ## Playbooks
 
@@ -591,6 +621,7 @@ things, on purpose:
 │                                       KIRO_COMMANDER_WORKTREE_ROOT
 ├── stacks/<ticket id>/                   QA's isolated test stack: per-service env files,
 │                                       logs, a copy of the Strapi DB (removed on `down`)
+├── pr-reviews/<owner>-<repo>-<n>/       `kc review`: the PR's diff, the draft comment, and a scratch clone of the PR
 ├── runs/<run>/events.jsonl             lane start/finish events behind the live page
 └── dashboard/index.html                the live page (`dashboard.py start|stop`)
 ```

@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""pr_review_comment.py — the review comment for someone else's PR: validate the reviewer's findings, carry them across
+rounds, and render ONE readable markdown comment (no score). Pure functions; pr_review.py does the GitHub calls.
+
+The reviewer hands over a payload (JSON):
+  head        the PR head commit reviewed (the comment is refused later if the PR has moved on)
+  summary     two or three sentences: what the PR does, whether it is mergeable, the biggest risk
+  verification[]  {cmd, result: pass|fail|skipped, note?}    what was actually run
+  findings[]  {severity: must|should|suggestion, file: "path:line", issue, why?, suggestion?}   NEW findings only
+  questions[], looks_good[], not_checked[]                   plain strings
+  previous[]  {id, status: fixed|open|withdrawn, note?}      round 2+: one entry for every finding still open from before
+Finding ids (R1, R2, …) are given here and never reused, so "R3" means the same thing in every round.
+The comment carries its own state (a folded JSON block), which is how the next round knows what was found and what is
+fixed. stdlib only.
+"""
+from __future__ import annotations
+import json
+import re
+
+MARKER = "kc-pr-review"
+VERSION = 1
+SEVERITIES = ("must", "should", "suggestion")
+SEV_TITLE = {"must": "🔴 Must fix", "should": "🟡 Should fix", "suggestion": "🟢 Suggestions"}
+SEV_ICON = {"must": "🔴", "should": "🟡", "suggestion": "🟢"}
+STATUS_ICON = {"fixed": "✅ fixed", "open": "❌ still open", "withdrawn": "↩ withdrawn"}
+RESULT_ICON = {"pass": "✅", "fail": "❌", "skipped": "⏭"}
+MAX_CHARS = 60000  # GitHub refuses comments over 65536
+FILE = re.compile(r"^[\w@./+-]+(:\d+(-\d+)?)?$")
+HEAD = re.compile(r"[0-9a-f]{7,40}")
+STATE = re.compile(r"```json\s*(\{.*?\})\s*```", re.S)
+
+
+class ReviewError(ValueError):
+    pass
+
+
+def _text(where: str, v, required: bool = True) -> str:
+    if v is None or v == "":
+        if required:
+            raise ReviewError(f"{where} is required")
+        return ""
+    if not isinstance(v, str):
+        raise ReviewError(f"{where} must be text")
+    if MARKER in v or "<!--" in v:
+        raise ReviewError(f"{where} may not contain '{MARKER}' or an HTML comment")
+    return v.strip()
+
+
+def _strings(where: str, v) -> list[str]:
+    if v is None:
+        return []
+    if not isinstance(v, list):
+        raise ReviewError(f"{where} must be a list of text")
+    return [_text(f"{where}[{i}]", x) for i, x in enumerate(v)]
+
+
+def check(p: dict, prior: dict | None) -> None:
+    """Raise ReviewError for anything the renderer or the next round could not rely on."""
+    if not HEAD.fullmatch(str(p.get("head", ""))):
+        raise ReviewError("head must be the reviewed commit sha (7-40 hex characters)")
+    _text("summary", p.get("summary"))
+    for i, f in enumerate(p.get("findings") or []):
+        if f.get("severity") not in SEVERITIES:
+            raise ReviewError(f"findings[{i}].severity must be one of {SEVERITIES}, got {f.get('severity')!r}")
+        if not FILE.match(str(f.get("file", ""))):
+            raise ReviewError(f"findings[{i}].file must look like path/to/file.ts:42, got {f.get('file')!r}")
+        _text(f"findings[{i}].issue", f.get("issue"))
+        for k in ("why", "suggestion"):
+            _text(f"findings[{i}].{k}", f.get(k), required=False)
+    for i, v in enumerate(p.get("verification") or []):
+        _text(f"verification[{i}].cmd", v.get("cmd"))
+        if v.get("result") not in RESULT_ICON:
+            raise ReviewError(f"verification[{i}].result must be one of {tuple(RESULT_ICON)}, got {v.get('result')!r}")
+        _text(f"verification[{i}].note", v.get("note"), required=False)
+    for k in ("questions", "looks_good", "not_checked"):
+        _strings(k, p.get(k))
+    open_before = {f["id"] for f in (prior or {}).get("findings", []) if f.get("status") == "open"}
+    prev = p.get("previous") or []
+    if not prior and prev:
+        raise ReviewError("previous is only for a re-review; this PR has no earlier review from you")
+    seen = set()
+    for i, r in enumerate(prev):
+        if r.get("id") not in open_before:
+            raise ReviewError(f"previous[{i}].id {r.get('id')!r} is not an open finding from the last round")
+        if r["id"] in seen:
+            raise ReviewError(f"previous lists {r['id']} twice")
+        seen.add(r["id"])
+        if r.get("status") not in STATUS_ICON:
+            raise ReviewError(f"previous[{i}].status must be one of {tuple(STATUS_ICON)}, got {r.get('status')!r}")
+        _text(f"previous[{i}].note", r.get("note"), required=r.get("status") == "withdrawn")
+    if open_before - seen:
+        raise ReviewError(f"previous must say what became of every open finding; missing: {', '.join(sorted(open_before - seen))}")
+
+
+def merge(p: dict, prior: dict | None) -> dict:
+    """The review's state after this round: every finding ever raised, with its latest status."""
+    rnd = (prior or {}).get("round", 0) + 1
+    found = [dict(f) for f in (prior or {}).get("findings", [])]
+    notes = {r["id"]: r for r in p.get("previous") or []}
+    for f in found:
+        if f["id"] in notes:
+            f["status"], f["note"] = notes[f["id"]]["status"], (notes[f["id"]].get("note") or "").strip()
+            if f["status"] != "open":
+                f["closed_in"] = rnd
+    n = max([int(f["id"][1:]) for f in found] + [0])
+    for f in p.get("findings") or []:
+        n += 1
+        found.append({"id": f"R{n}", "severity": f["severity"], "file": f["file"], "issue": f["issue"].strip(),
+                      "why": (f.get("why") or "").strip(), "suggestion": (f.get("suggestion") or "").strip(),
+                      "status": "open", "round": rnd})
+    return {"v": VERSION, "round": rnd, "head": p["head"], "findings": found}
+
+
+def _where(f: dict, repo: str, head: str) -> str:
+    path, _, line = f["file"].partition(":")
+    anchor = f"#L{line.replace('-', '-L')}" if line else ""
+    return f"[`{f['file']}`](https://github.com/{repo}/blob/{head}/{path}{anchor})"
+
+
+def _item(f: dict, repo: str, head: str) -> str:
+    lines = [f"- [ ] **{f['id']}** {_where(f, repo, head)}: {f['issue']}"]
+    if f.get("why"):
+        lines.append(f"  - **Why:** {f['why']}")
+    if f.get("suggestion"):
+        lines.append(f"  - **Suggestion:** {f['suggestion']}")
+    return "\n".join(lines)
+
+
+def _group(title: str, items: list[str]) -> list[str]:
+    return [f"### {title}", *items] if items else []
+
+
+def _status_line(findings: list[dict]) -> str:
+    blocking = [f for f in findings if f["status"] == "open" and f["severity"] in ("must", "should")]
+    if not blocking:
+        return "✅ **Nothing left to fix.** Anything under Suggestions is optional."
+    must = sum(f["severity"] == "must" for f in blocking)
+    return f"🔄 **{len(blocking)} item(s) still to fix** ({must} must, {len(blocking) - must} should)."
+
+
+def render(p: dict, state: dict, ctx: dict) -> str:
+    """The comment body. ctx: repo, base, changed_files, additions, deletions, and (round 2+) since={commits, files}."""
+    repo, head, rnd = ctx["repo"], state["head"], state["round"]
+    fresh = [f for f in state["findings"] if f["round"] == rnd]
+    old = [f for f in state["findings"] if f["round"] < rnd]
+    out = [f"<!-- {MARKER} -->", f"## 🔍 {'Review' if rnd == 1 else 'Re-review'} · round {rnd}", f"> {p['summary'].strip()}",
+           f"**Reviewed:** [`{head[:7]}`](https://github.com/{repo}/commit/{head}) into `{ctx['base']}` · "
+           f"{ctx['changed_files']} files, +{ctx['additions']} −{ctx['deletions']}"]
+    if ctx.get("since"):
+        s = ctx["since"]
+        out.append(f"**Since round {rnd - 1}:** {s['commits']} new commit(s), {s['files']} file(s) touched.")
+    out.append(_status_line(state["findings"]))
+    if old:
+        rows = ["| | Finding | Where | Status |", "|---|---|---|---|"]
+        for f in old:
+            note = f" {f['note']}" if f.get("note") else ""
+            rows.append(f"| {SEV_ICON[f['severity']]} | **{f['id']}** {f['issue']} | {_where(f, repo, head)} | {STATUS_ICON[f['status']]}{note} |")
+        out += ["### Earlier findings", *rows]
+    if p.get("verification"):
+        rows = ["| Check | Result | Note |", "|---|---|---|"]
+        rows += [f"| `{v['cmd']}` | {RESULT_ICON[v['result']]} {v['result']} | {(v.get('note') or '').strip()} |" for v in p["verification"]]
+        out += ["### Verification", *rows]
+    for sev in SEVERITIES:
+        out += _group(SEV_TITLE[sev] + (" (blocking)" if sev == "must" else ""), [_item(f, repo, head) for f in fresh if f["severity"] == sev])
+    out += _group("❓ Questions for the author", [f"- {q}" for q in _strings("questions", p.get("questions"))])
+    out += _group("👍 Looks good", [f"- {q}" for q in _strings("looks_good", p.get("looks_good"))])
+    out += _group("Not checked", [f"- {q}" for q in _strings("not_checked", p.get("not_checked"))])
+    js = json.dumps(state, indent=2, ensure_ascii=False).replace("`", "\\u0060")
+    out += [f"<details><summary>Review state (read by the next round)</summary>\n\n```json\n{js}\n```\n\n</details>",
+            f"<sub>{MARKER} v{VERSION} · round {rnd} · head {head[:7]} · reviewed with kiro-commander</sub>"]
+    body = "\n\n".join(out) + "\n"
+    if len(body) > MAX_CHARS:
+        raise ReviewError(f"the comment is {len(body)} characters; GitHub's limit is 65536. Cut findings or shorten the text")
+    return body
+
+
+def parse(body: str | None) -> dict | None:
+    """The state block of one of our comments, or None."""
+    if not body or f"<!-- {MARKER} -->" not in body:
+        return None
+    for m in STATE.findall(body):
+        try:
+            st = json.loads(m)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(st, dict) and st.get("v") and isinstance(st.get("findings"), list) and st.get("round"):
+            return st
+    return None
+
+
+def mark_updated(body: str, state: dict, url: str) -> str:
+    """An earlier comment of ours, with the findings that are closed now ticked and a pointer to the newest round."""
+    closed = {f["id"] for f in state["findings"] if f["status"] != "open"}
+    body = re.sub(r"- \[ \] \*\*(R\d+)\*\*", lambda m: f"- [x] **{m.group(1)}**" if m.group(1) in closed else m.group(0), body)
+    note = f"> ↪ Updated in [round {state['round']}]({url})"
+    body = re.sub(r"^> ↪ Updated in .*\n\n?", "", body, flags=re.M)
+    return re.sub(r"(^## 🔍[^\n]*\n)", lambda m: m.group(1) + note + "\n", body, count=1, flags=re.M) if "## 🔍" in body else note + "\n\n" + body

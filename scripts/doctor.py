@@ -21,7 +21,7 @@ import preflight  # noqa: E402
 import verify_detect  # noqa: E402
 
 OK, WARN, BAD = "✅", "⚠️ ", "❌"
-AGENTS = ("kiro-commander", "cmdr-build", "cmdr-qa", "cmdr-review")
+AGENTS = ("kiro-commander", "cmdr-build", "cmdr-qa", "cmdr-review", "cmdr-pr-review")
 QA_PORTS = {1338: "Strapi", 8081: "BFF", 3101: "frontend", 6390: "Redis"}
 Row = tuple[str, str, str, str]  # (icon, name, detail, fix)
 

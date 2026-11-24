@@ -6,10 +6,11 @@ description: >-
   GitHub Issues, picked in config. Four verbs — onboard, status, run, stop — take the
   board's queue (Backlog) to drained across Build → Review → QA lanes, each ticket run
   through those lanes in an isolated git worktree, self-correcting, merged only
-  through a SHA-pinned merge gate. Domain-AGNOSTIC: a ticket can be any implementation
+  through a SHA-pinned merge gate. A fifth verb, `review <pr url>`, reviews someone else's GitHub PR with gh and posts one
+  comment you approve. Domain-AGNOSTIC: a ticket can be any implementation
   task; when it names a PLAYBOOK (e.g. `multi-tenant-component-create`), the Build lane loads that
   playbook's contract. Use when the user says "kiro-commander", "drain my board",
-  "run the commander", "kick off the autonomous loop", or "stop the commander".
+  "run the commander", "kick off the autonomous loop", "stop the commander", or "review this PR <url>".
 ---
 
 # kiro-commander — autonomous board → Build/QA/Review pipeline
@@ -74,7 +75,7 @@ by following this skill, dispatching each lane with kiro-cli's native `subagent`
 You kick off each `run` yourself. Providers own their own auth (a token in env, or
 `gh`); no managed credential, no vendor SDK.
 
-## Four verbs
+## Verbs
 
 ## Invocation
 
@@ -89,9 +90,36 @@ so they are deterministic, not improvised.
 | `kiro-commander status` | `python3 scripts/status.py` | read-only snapshot: the 80-col Kanban (every ticket by lane), the Workers section (tickets in flight), Block reasons, and a Health line. ALWAYS run the script and **print its stdout verbatim inside a single fenced code block** — do not summarize, re-align, or collapse lanes; the fixed-width template is deliberate. If it exits with the onboard nudge, the pack is an un-onboarded stub: relay that and stop. Pass `--config-name <name>` only when the workspace binds many boards and you want just one. |
 | `kiro-commander run [--low\|--high] [--model <m>]` | `python3 scripts/preflight.py --for run`, then the drain loop (`references/run.md`) | stop if preflight exits 1 (relay its ❌ lines); else pull the next queue ticket, route it Build → Review → QA (looping on findings), merge after your final approval, repeat until the queue drains. After the first dispatch run `python3 scripts/dashboard.py start` (opens the live page); run `dashboard.py stop` when the queue drains. Resumable — state lives on the board. |
 | `kiro-commander add [<input>]` | `scripts/playbooks.py list`, then the chosen playbook's `INTAKE.md`, following `skills/cmdr-intake/SKILL.md` | the way to create a ticket: shows the numbered list of playbooks (or recognises the right one from what you gave, e.g. a Storybook URL), follows that playbook's `INTAKE.md` to draft the spec and acceptance criteria, and files it on your yes (option 0 is a plain task). Never starts a run. |
+| `kiro-commander review <pr url>` | `scripts/pr_review.py`, the `cmdr-pr-review` sub-agent, then **Review a PR** below | review someone else's GitHub PR with `gh`: read it, run the checks, preview ONE comment for your approval, post it, and on a later `review` of the same PR tick off what was fixed. No board, no ticket, no score |
 | `kiro-commander stop` | comment on in-flight tickets + end subagents | graceful shutdown (also `dashboard.py stop`). Next `run` resumes. |
 
 If invoked with no verb, ask which one.
+
+## Review a PR (`review <pr url>`)
+Reviews a pull request someone else wrote. It needs only `gh` (logged in); no board, ticket or onboarding. You are the
+orchestrator: the sub-agent reads and judges, you show the comment and only post after the person's yes.
+1. **Read.** `python3 scripts/pr_review.py fetch <url>` (a bad URL exits 2; relay it). Tell the person in one line which PR
+   it is (title, author, size) and, from `review`, whether this is round 1 or a re-review (round N, the commits since, how many
+   findings are still open). `review.up_to_date` with nothing open: say there is nothing new to review and stop.
+2. **Review.** Dispatch `cmdr-pr-review` with the PR url (it runs `fetch` and `checkout` itself and follows
+   `skills/cmdr-pr-review/SKILL.md`). It returns the path of a `payload.json`.
+3. **Preview.** `python3 scripts/pr_review.py render <url> --file <payload.json>`. It validates the payload and prints the
+   exact comment; the digest is on stderr. If it refuses (exit 2), fix the payload with the sub-agent, don't paper over it.
+   Show the comment **in full inside a four-backtick fence** (` ````markdown `), so it can be read as raw markdown, down
+   to the folded `<details>` state block: say that block is appended unchanged (it is how the next round knows what was
+   fixed). Then ask: **post it, edit it, or drop it?** Never post without an explicit yes to *this* preview.
+4. **Edit.** Apply what the person asks (reword, drop a finding, change a severity, add a note) to the payload and run `render`
+   again with the full payload on stdin (`--file -`); show the new preview. A finding that needs more checking goes back to the
+   sub-agent. Every edit changes the digest, so an old yes never covers a new text.
+5. **Post.** `python3 scripts/pr_review.py post <url> --digest <digest of the approved preview>`. It refuses if the text
+   changed since the preview, or the PR got new commits (then fetch and review again). Report the comment URL. On a
+   re-review it also ticks the findings that are fixed in the earlier comment and links it to the new round.
+6. **Next time.** After the author pushes fixes, `/kc review <same url>` again: the sub-agent checks every earlier finding
+   against the new commits (fixed, still open, or withdrawn with a reason) and reviews only what changed. The PR then reads
+   top to bottom as: round 1 (what was found), round 2 (what was fixed, what is left, anything new), and so on.
+Rules: the comment is the only thing this verb ever writes to the PR. It never approves, requests changes, merges, pushes to
+the branch or edits someone else's comment; if the person wants the formal approval, they click it. Code from a fork is read,
+never run. There is no score.
 
 ## Onboard — you ask, the script works
 
@@ -237,6 +265,7 @@ incomplete one. Shipped playbooks: `python3 scripts/playbooks.py list`.
 | `cmdr-review` | `super-review` | Review lane (board-run) |
 | `cmdr-collect` | `super-collect` | find problems → file Monday Backlog tickets |
 | `cmdr-intake` | (new in this port) | picks a playbook from a numbered menu and files a ready ticket |
+| `cmdr-pr-review` | (new in this port) | reviews someone else's GitHub PR with `gh`; you approve the one comment it posts (`/kc review <url>`) |
 | `cmdr-ui-refine` | `ui-refine-loop` | standalone Impeccable critique→fix loop on one page |
 | `cmdr-visual` | `visual` | one self-contained HTML page: recap / plan / map |
 | `cmdr-git-sync` | `git-sync` | commit-per-change, pull, push without force |
