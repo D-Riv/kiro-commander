@@ -484,6 +484,7 @@ the orchestrator can start only these three lanes (plus the read-only PR reviewe
 tools: only Review merges (through the gate), Review cannot write files, and none can
 force-push, push to a base branch, or read `.env` files.
 
+Lane worktrees are made by `scripts/worktree.py` (a bare `git worktree add` is denied to the lanes), so they all live under `~/.kiro/kiro-commander/worktrees/` and the merge gate cleans them up; it also hands back an existing worktree, so a stopped or crashed lane resumes instead of starting over. A fresh Build agent asks `scripts/build_mode.py` which pass it is on (plan, wait, revise, build or rebuild) rather than guessing. QA never pushes to a PR Review has scored: the e2e spec goes in its own draft PR, and `handoff.py` refuses a QA pass for any commit other than the one Review approved.
 Lanes share nothing but the ticket, so each one ends by posting a **handoff** comment
 (a headline, a PR table, a checks table and a "Next" line, with the JSON the next lane reads folded underneath) that the next lane reads first.
 Build → Review lists every changed repo's worktree, branch, PR and gate results. Review → QA is the 5/5 with

@@ -138,6 +138,13 @@ def validate(p: dict) -> None:
             variants_gaps(p)  # shape only: a failing run may report an incomplete matrix
     if lane == "review":
         validate_review(p, need)
+    e2e = p.get("e2e_pr")
+    if e2e is not None:
+        if lane != "qa" or not isinstance(e2e, dict):
+            raise HandoffError("e2e_pr is for a qa handoff: {repo, pr, branch}")
+        need(e2e, ["repo", "pr", "branch"], "e2e_pr")
+        if isinstance(e2e["pr"], bool) or not isinstance(e2e["pr"], int):
+            raise HandoffError("e2e_pr.pr must be the PR number")
 
 
 LANE_ICON = {"build": "🔨", "qa": "🧪", "review": "🔍"}
@@ -218,6 +225,8 @@ def render(p: dict) -> str:
         title = "Notes for you (not blocking)" if p.get("result") == "approved" else "Findings"
         out += [f"### {title}", _table(["Severity", "Where", "Issue"],
                 [[SEV_ICON.get(f.get("severity"), f.get("severity")), f"`{f.get('file')}`", f.get("issue")] for f in p["findings"]])]
+    if isinstance(p.get("e2e_pr"), dict):
+        out.append(f"**E2E spec (its own draft PR, not part of the reviewed code):** {_pr(p['e2e_pr'])}. Read it with the others; merge it after them if you want the spec kept.")
     if p.get("local_tests"):
         out.append(f"**Re-run locally:** `{p['local_tests']}`")
     if p.get("unverified"):
@@ -259,11 +268,29 @@ def _board(cfg_args: list[str], args: list[str]) -> str:
     return proc.stdout
 
 
+def check_tested_heads(cfg_args, item_id, payload: dict) -> None:
+    """QA passes only code Review approved: its repos must be the very commits Review scored 5 (merge refuses anything else)."""
+    if payload.get("from") != "qa" or payload.get("result") != "pass":
+        return
+    newest = read(cfg_args, item_id, "review")  # the 5/5 that let QA run is the newest review handoff
+    if not newest or newest.get("result") != "approved":
+        return
+    reviewed = {r["repo"]: str(r.get("head", "")) for r in newest.get("repos") or []}
+    tested = {r["repo"]: str(r.get("head", "")) for r in payload.get("repos") or []}
+    missing = sorted(set(reviewed) - set(tested))
+    if missing:
+        raise HandoffError(f"repos is missing {', '.join(missing)}: Review approved it, so QA must have tested it")
+    for repo, sha in tested.items():
+        want = reviewed.get(repo)
+        if want and sha and not (want.startswith(sha) or sha.startswith(want)):
+            raise HandoffError(f"{repo}: QA tested {sha[:9]} but Review approved {want[:9]}. The PR head moved after review (did something get pushed to a "
+                               "reviewed branch?). Send it back to Review instead of passing it")
 def write(cfg_args, item_id, payload: dict) -> dict:
     payload = dict(payload)
     payload.update(v=VERSION, item_id=str(item_id),
                    at=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"))
     validate(payload)
+    check_tested_heads(cfg_args, item_id, payload)
     _board(cfg_args, ["comment", str(item_id), render(payload)])
     return payload
 

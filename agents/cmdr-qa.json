@@ -68,7 +68,9 @@
           "rm -rf ~",
           "rm -rf ~/*",
           "rm -rf $HOME*",
-          "*secrets.env*"
+          "*secrets.env*",
+          "git worktree add*",
+          "git * worktree add*"
         ],
         "effect": "deny"
       },

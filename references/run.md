@@ -66,8 +66,9 @@ toolset — every board/git/gh call it makes goes through `shell` (it has no
 those tools). The lane uses that `config` as `--config-name` on every board call it
 makes. Wait for the subagent's completion event before dispatching the next lane for
 THAT ticket. Independent tickets may overlap up to the subagent cap, but serialize any two
-tickets that would write the same repo files or share the local dev stack (the
-`multi-tenant-component-create` playbook uses the whole stack, so run those tickets one at a time).
+tickets that would write the same repo files or share the local dev stack (QA for the `multi-tenant-component-create` and
+`multi-tenant-component-update` playbooks starts the whole stack on fixed ports, so those tickets take turns in QA; Build and Review for
+them may overlap, and a QA that finds another ticket's stack up must wait, never stop it).
 
 ## Live dashboard
 After preflight passes and the first ticket is dispatched (not before, so an empty queue opens
@@ -82,7 +83,7 @@ When a Build lane ends with "awaiting approval" the plan is on the ticket. Don't
 that out: tell them in one line ("Plan for #<id> is on the issue: reply `approved`, or `not approved: <why>`")
 and run `python3 scripts/approval.py --config-name <ticket.config> wait <id> --timeout 600` (repeat up to
 3 times, 30 min in all; one call stays under the shell timeout). It returns JSON and an exit code:
-- `0 approved` → dispatch the Build lane to resume (build the PRs).
+- `0 approved` → dispatch the Build lane to resume (build the PRs). Build works out its own pass with `build_mode.py`, so it will not post a second plan.
 - `4 rejected` → dispatch the Build lane in **revise** mode with the `reason`; it posts a new plan; wait again.
   If the reason says the revision cap is reached, set the ticket Blocked and ask the user in chat.
 - `5 pending` after 30 min → stop waiting; say the ticket is parked, and that "continue" re-checks it.

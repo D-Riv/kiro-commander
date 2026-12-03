@@ -94,7 +94,8 @@ As the base playbook §4.
 ### 5. Live check and e2e (what QA does)
 As the base playbook §5, on the isolated stack, with these differences:
 - **Extend the component's existing spec** (`e2e/components/<kebab>.e2e.ts`) instead of making a new one; if there is none on the
-  base branch, create it from the template, with tests for the existing fields too.
+  base branch, create it from the template, with tests for the existing fields too. As in the base playbook, this happens in QA's own
+  e2e worktree off the base branch and goes out as a separate draft PR, never as a commit on a reviewed branch.
 - A **regression test** fills the component the old way (none of the new fields) and checks it renders as before; **new tests**
   prove the change (the new field set and then emptied, the fixed mapping).
 - **Every value of an enum or toggle the change touches is tested, not only the new one**, so an existing value cannot regress

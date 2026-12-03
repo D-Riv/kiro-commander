@@ -165,7 +165,11 @@ The human answers on the ticket:
   ask the user in chat.
 ### 2. Branches
 
-One per **changed** repo, each in its own worktree, cut from `origin/dev` after a fetch:
+One per **changed** repo, each in its own worktree, cut from `origin/dev` after a fetch. **Make every worktree with**
+`python3 ~/.kiro/skills/kiro-commander/scripts/worktree.py add --repo <ws>/<repo> --branch <branch> --id <item_id>`: it fetches, cuts
+from that repo's base branch, puts the worktree under the managed root (so the merge gate removes it after the merge), and hands back
+the existing worktree if you run it again after a stop. A bare `git worktree add` is denied to the lane agents. `worktree.py find --id
+<item_id>` lists this ticket's worktrees. The branch name:
 `feature-<kebab>-<item_id>-dr` (`fix-…` for a bugfix). Hyphens only, never `/`; the
 `-dr` suffix is the workspace rule and overrides `cmdr-build`'s generic naming.
 Run `git branch --show-current` before every edit session. Stage files by name, never
@@ -185,6 +189,11 @@ non-negotiables. Gate each layer before starting the next:
 `npm run lint` crashes in ESLint's config loader on both frontends, unrelated to the
 diff. Report "lint unavailable"; never claim it passed.
 
+**Size.** The generic 400-line PR cap in `cmdr-build` does **not** apply to this playbook: a component across three layers needs
+its wiring, tests and contract doc, and the merge gate skips its size policy once you approve. Don't stop to split by line count.
+Keep each PR to what the plan lists, say in its description how big it is and which part is generated (`types/generated`,
+`package-lock.json`, snapshots), and leave any unrelated tidy-up out: Review flags scope creep, not size.
+
 **Self-correct** a failing gate up to **3 focused attempts** on the same error. If it
 is still red, stop and set the ticket **Blocked** with the exact error.
 
@@ -197,13 +206,14 @@ resolves from cache and hides this; a fresh worktree exposes it. The cause is to
 reachability, not worktrees, lockfiles or `.npmrc` resolution. kiro-commander never
 reads or stores the token; it only requires it to be present.
 
-1. **Preflight.** If `${FONTAWESOME_NPM_TOKEN}` is empty, STOP and set the ticket
-   Blocked. Do not attempt the install:
+1. **Preflight is already done.** `kc run` checks that the token is saved (`preflight.py`) before any lane starts, and the token is
+   deliberately **not** in your environment, so an empty `${FONTAWESOME_NPM_TOKEN}` means nothing: don't test for it, echo it or ask
+   for it. Just install through `npm_secure.py` (step 2). Only if that install **fails with `E401`/"unable to authenticate"** is the
+   token missing, expired or revoked: STOP, set the ticket Blocked, and say:
    ```
-   FONTAWESOME_NPM_TOKEN is not set. The frontends depend on FontAwesome Pro packages.
+   The FontAwesome token is missing or no longer valid (npm answered E401).
      • In your terminal run `kc env` (hidden prompt, saved privately), then start `kc` again
-     • CI: export it from a CI secret into the build env
-   Regenerate the token at FontAwesome → Account → Settings → tokens if revoked.
+     • If it was revoked, regenerate it at FontAwesome → Account → Settings → tokens
    ```
 2. **Install.** **Every `npm install` / `npm ci` in this playbook runs as `python3 ~/.kiro/skills/kiro-commander/scripts/npm_secure.py install|ci [flags] [package]`
    (from the worktree), never as a bare `npm`.** It gives npm the token saved by `kc env` and scrubs it from the
@@ -290,8 +300,16 @@ that repo as having none. Check, don't assume. Without a runner, a `*.spec.ts` i
 collected by `npm run test` (Vitest's default glob), and any `.ts` importing the missing
 `@playwright/test` fails `tsc --noEmit` and `next build` (tsconfig includes `**/*.ts`).
 
-- **Runner present:** copy `e2e/kc-helpers.ts` to `e2e/kc/kc-helpers.ts` in the tenant frontend repo
-  (only if absent; if it is there, reuse it, and when a selector breaks fix it THERE, once, for every
+- **Runner present:** the spec is **never committed to a reviewed PR branch**. A push there moves the head Review approved
+  and scored 5, the merge gate refuses code that changed after review, and the spec would reach `dev` unreviewed. Instead QA makes
+  its own worktree off the frontend's base branch:
+  `python3 scripts/worktree.py add --repo <ws>/<frontend> --branch e2e-<kebab>-<item_id>-dr --id <item_id> --suffix e2e`,
+  clones `node_modules` into it and installs through `npm_secure.py`, and works there. The spec drives the isolated stack
+  by URL (`KC_FRONTEND_URL`, from `stack.env`), so it does not need the PR's code in its own tree. Only the e2e files are
+  committed, pushed, and opened as a **separate draft PR into the base branch** (`pr_lint.py` clean; the body says "test-only,
+  runs against the stack built from PR #n; merge after the component PRs"). The QA handoff lists it as `e2e_pr`; it is not part of
+  what Review scored, you read it with the others, and merge mode never merges it. Copy `e2e/kc-helpers.ts` to
+  `e2e/kc/kc-helpers.ts` there (only if absent; if it is there, reuse it, and when a selector breaks fix it THERE, once, for every
   spec) and copy `e2e-spec.template.ts` to `e2e/components/<kebab>.e2e.ts`. Fill only the template's
   three "fill in per component" blocks (identity, fill every field, what must be on the page). Login,
   domain selection, the throwaway page, publish, polling, screenshots and cleanup are in the helpers

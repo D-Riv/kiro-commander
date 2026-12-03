@@ -38,13 +38,25 @@ started; last thing (on every exit: pass, fail, blocked), tell it you finished:
 `python3 ~/.kiro/skills/kiro-commander/scripts/dashboard.py event start --card <item_id> --lane build --summary "<5 words>"`
 and `… event finish --card <item_id> --lane build --summary "<outcome>"`. Never let a failure
 here stop your work.
+## Which pass is this? (do this first, every time)
+You start with no memory, so ask the ticket: `python3 ~/.kiro/skills/kiro-commander/scripts/build_mode.py --config-name <ticket.config> <item_id>`.
+It prints `{mode, reason, …}`; do exactly what the mode says and nothing else:
+| mode | what you do |
+|---|---|
+| `plan` | the playbook has an approval gate and no plan is posted: do discovery, post the plan (`plan.py`), report "awaiting approval", exit. Write nothing to any repo |
+| `wait` | a plan is posted and unanswered: change nothing, report "awaiting approval", exit. Never post a second plan |
+| `revise` | the person replied `not approved`: see "Lifecycle (revise the plan)" below, with `reason` |
+| `build` | no gate, or the plan is approved, and nothing was built yet: the first-pass steps below. This may be a retry after a crash or `stop`, so before you create anything run `python3 scripts/worktree.py find --id <item_id>` and `gh pr list --repo <r> --head <branch>` for each repo: reuse the worktrees, branches and open PRs that already exist, and continue from what is committed instead of starting over |
+| `rebuild` | the ticket was built before and came back: see "Lifecycle (rebuild)" below |
+| `blocked` | the ticket names a playbook that doesn't exist: set it Blocked with `reason` and exit |
 ## Lifecycle (first pass)
 
 1. **Lock + announce.** `python3 scripts/board.py set-status <item_id> "In Progress"`
    (no extra "picked this up" comment: the dashboard and the final handoff say it)
-2. **Worktree off the base branch.** Create an isolated worktree (guard-worktree-path
-   enforces it stays inside the pack's worktree root). Branch name `cmdr/<slug>-<item_id>`
-   unless the ticket's playbook sets its own naming (read step 3 first; it wins).
+2. **Worktree off the base branch.** Create it with `python3 ~/.kiro/skills/kiro-commander/scripts/worktree.py add --repo <repo dir> --branch <branch> --id <item_id>`
+   (a bare `git worktree add` is denied): it cuts from that repo's base branch, puts the worktree under the pack's managed root so the
+   merge gate can clean it up, and returns the existing one if you run it again. Branch name `cmdr/<slug>-<item_id>`
+   unless the ticket's playbook sets its own naming (read step 3 first; it wins; branch names use hyphens, never `/`).
 3. **Playbook check.** If the ticket's spec field has `playbook: <name>`, run
    `python3 ~/.kiro/skills/kiro-commander/scripts/playbooks.py check <name>` (exit 1 prints the playbooks that exist), then read
    `playbooks/<name>/PLAYBOOK.md` and follow it verbatim — it owns the file contract,
@@ -58,9 +70,11 @@ here stop your work.
 5. **Smallest safe change, test-first.** Apply the ponytail ladder (does it need to
    exist? already in the codebase? stdlib/native? installed dep? one line?). Write
    the test red first, make it green. Keep the diff under the PR size cap
-   (`merge_policy.auto_max_lines`, default 400; generated files excluded). If it
+   (`merge_policy.auto_max_lines`, default 400; lockfiles, generated files and snapshots excluded). If it
    grows past the cap, STOP, push what you have as a draft, and propose a vertical
-   split in a PR comment — never pad past the cap to "finish".
+   split in a PR comment — never pad past the cap to "finish". **A ticket with a playbook is exempt:** the playbook decides what
+   belongs in each PR (a three-layer component can't be split by line count), so follow it, keep each PR to what it lists, and say in
+   the PR how big it is and what is generated.
 6. **Commit + push** to the feature branch (guard-protected-push blocks a push to a
    protected branch; always push the named feature branch).
 7. **Open a DRAFT PR** per repo touched, using the owner's `/to-pr` template in `references/pr-template.md`:

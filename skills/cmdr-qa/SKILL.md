@@ -46,7 +46,9 @@ it supplies the saved `FONTAWESOME_NPM_TOKEN` privately, and you can't see the t
 first boot builds its admin panel, so `up` can take several minutes. Exit 69 means a
 service never became ready: read `~/.kiro/kiro-commander/stacks/<item_id>/<service>.log`,
 fix it once, or set the ticket Blocked with the log tail. Exit 70 with "port … in use"
-means a previous stack is still up: `stack.sh down --name <old id>`.
+means a stack is still up. Check `stack.sh status --name <id>`: if it is **this ticket's** own (an earlier QA that crashed), stop it with
+`stack.sh down --name <item_id>` and start again. If another ticket's stack is up, **leave it alone**: stacks use fixed ports, so tickets
+that reach QA take turns. Set this ticket Blocked ("another ticket's stack is using the QA ports") and exit; the next `run` retries.
 
 **Always stop it**, on pass, fail or error: `bash scripts/stack.sh down --name <item_id>`.
 
@@ -86,16 +88,17 @@ short markdown: a `##` headline with one emoji, a table or bullets, no paragraph
    selection, page creation, publish or polling; they live in `kc-helpers.ts` and already work. Spend
    effort on the component's field names and assertions. A first spec should take minutes, not an hour:
    if a helper selector fails, fix it in `kc-helpers.ts` and say so in your report so the pack copy is updated.
-3b. **Spec details.** For a `multi-tenant-component-create` ticket follow the playbook's §5:
+3b. **Spec details.** For a `multi-tenant-component-create` (or `-update`) ticket follow the playbook's §5:
    a committed `e2e/components/<kebab>.e2e.ts` in the tenant frontend repo ONLY when that
-   repo already has a Playwright runner; otherwise run the flow live, keep the screenshots,
+   repo already has a Playwright runner, and then **never on a reviewed PR branch**: work in your own worktree off the base
+   branch (`worktree.py add … --suffix e2e`) and open a separate draft PR for it (see §5); otherwise run the flow live, keep the screenshots,
    and put the proposed spec in your report without committing it. The flow the spec
    drives (per your grill-out): log into Strapi admin → add the component to a
    collection/single type → fill fields and nested components → save → assert it
    renders on the frontend → change a variant → assert the change reflects. The
    playbook supplies the spec template.
-4. **Run it.** Capture a screenshot per AC at desktop/tablet/mobile for UI ACs. Commit the *spec* to the PR
-   branch (when the repo has a runner), but **never commit the images to it**: they go to the side branch below.
+4. **Run it.** Capture a screenshot per AC at desktop/tablet/mobile for UI ACs. The *spec* goes in its own draft PR (see 3b; never a
+   commit on a PR Review scored: that moves its head), and the **images are never committed anywhere but the side branch** below.
    For a `multi-tenant-component-create` ticket the reviewer must SEE the feature on the PR. Run the
    spec with `KC_SHOTS_DIR=~/.kiro/kiro-commander/runs/<item_id>-shots` (its tagged steps shoot
    Strapi with the fields filled, after publish, then the frontend at desktop, tablet and mobile, then
@@ -122,14 +125,16 @@ short markdown: a `##` headline with one emoji, a table or bullets, no paragraph
    "pass", "evidence": [<paths/urls>]}], "local_tests": "<exact command to re-run>",
    "stack": {"name": "<item_id>", "logs": "~/.kiro/kiro-commander/stacks/<item_id>/"},
    "repos": <copy from Build's handoff>, "variants": <enum_matrix.py coverage --json>, "unverified": […]}`, then
-   `board.py set-status <item_id> "Human Review"` (the person gives the final approval next). `local_tests` and
+   `board.py set-status <item_id> "Human Review"` (the person gives the final approval next). When there is a spec PR, add
+   `"e2e_pr": {"repo": "<owner/name>", "pr": <n>, "branch": "<branch>"}` to the handoff. `local_tests` and
    `repos` (with each PR's current `head`) are required, and every AC must be a pass.
    **Exit checklist before you pass** (nobody re-checks your evidence): every AC has evidence, and for UI criteria
    screenshots at desktop, tablet and mobile; every enum value and toggle state in the schema has a test and a frontend shot at all
    three (`enum_matrix.py coverage` exit 0, its output in the handoff as `variants`); you opened the images and each shows what its AC claims, with no token, key or
    password visible; the spec asserts each criterion (not just "visible"), has no `.only` and no fixed sleeps, uses
    the shared helpers, and deletes its throwaway page; each "not verified" item from Build is either verified now or
-   listed in `unverified`; and the PR heads you tested are the ones Review approved (`gh pr view --json headRefOid`).
+   listed in `unverified`; and the PR heads you tested are the ones Review approved (`gh pr view --json headRefOid`), because you pushed nothing to a reviewed
+   branch (`handoff.py write` refuses a pass whose heads differ from Review's).
 7. **Fail** → leave failing ACs unchecked, write a qa → build handoff with `"result": "fail"`
    and each AC's `expected`, `actual`, `repro` (file:line) and `evidence`, then
    `board.py set-status <item_id> "In Progress"` (Build picks it up as a rebuild; you retest after).

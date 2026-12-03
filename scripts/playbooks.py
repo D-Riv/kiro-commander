@@ -12,7 +12,8 @@ A playbook is a folder `playbooks/<name>/` with PLAYBOOK.md (what the Build lane
 is drafted and filed) and playbook.json (the manifest below). Nothing else registers it: add the folder and it appears.
   required: name (= the folder), title, summary, use_when[], input, spec_fields[] (must include "playbook"), intake
             (a file in the folder), status (stable|draft)
-  optional: requires_architecture[] (multi-tenant|single|shared-board), min_grade (easy|medium|hard)
+  optional: requires_architecture[] (multi-tenant|single|shared-board), min_grade (easy|medium|hard),
+            plan_gate (true when the playbook stops for the person's `approved` on a posted plan; build_mode.py reads it)
 stdlib only.
 """
 from __future__ import annotations
@@ -56,6 +57,8 @@ def load(d: Path) -> tuple[dict | None, list[str]]:
         p.append(f"{d.name}: status must be one of {STATUSES}")
     if m.get("min_grade") not in (*GRADES, None):
         p.append(f"{d.name}: min_grade must be one of {GRADES}")
+    if "plan_gate" in m and not isinstance(m["plan_gate"], bool):
+        p.append(f"{d.name}: plan_gate must be true or false")
     arch = m.get("requires_architecture")
     if arch is not None and not (isinstance(arch, list) and arch and all(a in ARCHITECTURES for a in arch)):
         p.append(f"{d.name}: requires_architecture must be a list drawn from {ARCHITECTURES}")
