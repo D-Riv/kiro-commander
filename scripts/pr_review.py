@@ -6,6 +6,7 @@
   pr_review.py checkout <pr> [--dir D]             a scratch clone at the PR head (never your own checkout); says whether it is
                                                    safe to run the PR's code (same-repo branches only)
   pr_review.py render   <pr> --file F|-            validate the reviewer's payload, save it as the draft, print the preview + its digest
+  pr_review.py publish  <pr> --file F|-            render and post in one step, no preview (the pipeline's Review lane, on the PRs it scores)
   pr_review.py post     <pr> --digest X            post exactly the previewed draft (refused if its digest or the PR head changed);
                                                    on a re-review also ticks the fixed items in your earlier comments
 <pr> is https://github.com/<owner>/<repo>/pull/<n> or <owner>/<repo>#<n>. Payload and comment format: pr_review_comment.py.
@@ -172,9 +173,10 @@ def digest(body: str) -> str:
     return hashlib.sha256(body.encode()).hexdigest()[:12]
 
 
-def cmd_post(repo: str, n: str, payload: dict, want: str) -> dict:
+def cmd_post(repo: str, n: str, payload: dict, want: str | None) -> dict:
+    """want=None is `publish`: no human preview. Only the pipeline's own Review lane uses it, on PRs it is scoring."""
     body, state, earlier = build(repo, n, payload)
-    if digest(body) != want:
+    if want is not None and digest(body) != want:
         raise PrError(f"the comment changed since the preview (digest {digest(body)}, approved {want}). Show the new preview and get a yes again")
     url = gh("pr", "comment", n, "--repo", repo, "--body-file", "-", stdin=body).strip()
     warn = []
@@ -189,7 +191,7 @@ def cmd_post(repo: str, n: str, payload: dict, want: str) -> dict:
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("cmd", choices=("parse", "fetch", "checkout", "render", "post"))
+    ap.add_argument("cmd", choices=("parse", "fetch", "checkout", "render", "post", "publish"))
     ap.add_argument("pr")
     ap.add_argument("--dir")
     ap.add_argument("--file")
@@ -203,8 +205,8 @@ def main(argv: list[str]) -> int:
             out = (cmd_fetch if a.cmd == "fetch" else cmd_checkout)(repo, n, a)
         else:
             draft = workdir(repo, n) / "draft.json"
-            if a.cmd == "render" and not a.file:
-                ap.error("render needs --file <payload.json|->")
+            if a.cmd in ("render", "publish") and not a.file:
+                ap.error(f"{a.cmd} needs --file <payload.json|->")
             try:
                 payload = json.loads(sys.stdin.read() if a.file == "-" else Path(a.file or draft).read_text())
             except (OSError, json.JSONDecodeError) as e:
@@ -215,9 +217,9 @@ def main(argv: list[str]) -> int:
                 sys.stdout.write(body)
                 print(f"digest: {digest(body)}", file=sys.stderr)
                 return 0
-            if not a.digest:
+            if a.cmd == "post" and not a.digest:
                 ap.error("post needs --digest <the digest printed by render>")
-            out = cmd_post(repo, n, payload, a.digest)
+            out = cmd_post(repo, n, payload, a.digest if a.cmd == "post" else None)
             draft.unlink(missing_ok=True)  # one preview, one post
         print(json.dumps(out, indent=2))
         return 0

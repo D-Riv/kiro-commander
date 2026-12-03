@@ -139,6 +139,22 @@ class FirstRound(Base):
         self.assertEqual(c[0]["body"], body)
         self.assertEqual(out["round"], 1)
         self.assertEqual(out["open"], 3)
+    def test_publish_posts_in_one_step_for_the_pipeline_with_its_own_ids_and_score(self):
+        payload = {**R1, "score": 3, "findings": [{"id": "R4", "severity": "must", "file": "src/api.ts:12", "issue": "unescaped"}]}
+        r = self.cli("publish", URL, "--file", "-", stdin=json.dumps(payload))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        body = self.state()["comments"][0]["body"]
+        self.assertIn("**R4**", body)
+        self.assertIn("**Score:** 3/5", body)
+        self.assertEqual(json.loads(r.stdout)["round"], 1)
+
+    def test_publish_still_refuses_a_head_that_moved_while_the_reviewer_worked(self):
+        self.set(pr=pr_json(HEAD2))
+        r = self.cli("publish", URL, "--file", "-", stdin=json.dumps(R1))
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("new commits arrived", r.stderr)
+        self.assertEqual(self.state()["comments"], [])
+
     def test_an_edited_payload_gets_a_new_digest_so_the_old_approval_is_void(self):
         _, dg = self.preview(R1)
         _, dg2 = self.preview({**R1, "summary": "Reworded."})

@@ -22,13 +22,19 @@ here stop your work.
 ## Comments on the ticket: one per lane, already formatted
 Your handoff (`handoff.py write`) IS your comment: it renders a headline, the score, a per-repo score table, a linked
 PR table, a findings table and a **Next** line, with the JSON folded away. Don't also post a prose summary of the same thing.
-Also leave each PR's own findings on that PR (`gh pr comment <n> --repo <r> --body "<markdown>"`; you have no write tool, so pass the text inline): one short
-markdown comment per PR (a `##` headline, a table or bullets, nothing over three lines of prose).
+Also leave each PR's own findings on that PR, through `scripts/pr_review.py publish` (§7), never a hand-written `gh pr comment`: it
+writes one comment per round in the same layout as `/kc review`, keeps your finding ids, and on a re-review lists each earlier finding
+as fixed, still open or withdrawn and ticks the fixed ones in your earlier comment, so the PR reads top to bottom as the history.
 > **Board calls:** the ticket JSON carries a `config` field = the board it lives on. Pass
 > `--config-name <ticket.config>` on every `board.py` / `handoff.py` call when the workspace binds more than one
 > board. Examples below omit it.
 ---
 # Review mode
+## 0. Pin what you are reviewing
+PRs change under you: a dev pushes, or Build pushed after its handoff. Right away run
+`python3 scripts/pr_heads.py --config-name <ticket.config> check <item_id>` and write down each repo's `actual` head: **those are
+the commits you are reviewing**. Exit 1 here is normal on a re-review (the fix is new); on a first review it means someone pushed
+after Build's handoff, so say so in your summary. If a PR is closed or merged, stop: `"to":"human","result":"blocked"`.
 ## 1. Your own pass first
 Before reading Build's PR text, read the ticket's user story (`### 🙋 User story`; older tickets have none) and the
 acceptance criteria, then each repo's raw diff and write down 2-4 hypotheses:
@@ -95,9 +101,26 @@ Be conservative. A score of 5 means you would put your name on merging it. Never
 before the tests and the evidence prove it. UI success or an HTTP 200 is not evidence for background jobs,
 uploads or imports: verify terminal state and saved records.
 ## 7. Write the result
+**First check nothing moved while you read:** `python3 scripts/pr_heads.py --config-name <ticket.config> check <item_id> --expect
+<owner/repo>=<head you pinned> …` (one `--expect` per repo). Exit 1 means new commits arrived: don't write an approval for code you didn't
+read. `git fetch`, read the new commits (the output lists them), update your findings, pin the new heads and check again. If a PR is still
+moving after 3 tries, write `"to":"human","result":"blocked"` ("the PR keeps changing") and set the ticket Blocked.
+**Then put each repo's result on its PR**, one `publish` per PR (it refuses if the PR's head isn't the one in `head`, so it can't comment
+on code you didn't read):
+```bash
+python3 scripts/pr_review.py publish https://github.com/<owner>/<repo>/pull/<n> --file - <<'JSON'
+{"head": "<the pinned head>", "score": <this repo's 1-5>, "summary": "<where this PR stands, 1-2 sentences>",
+ "verification": [{"cmd": "<what you ran>", "result": "pass|fail|skipped", "note": "…"}],
+ "findings": [{"id": "R7", "severity": "must|should|suggestion", "file": "path:line", "issue": "…", "why": "…", "suggestion": "…"}],
+ "previous": [{"id": "R3", "status": "fixed|open|withdrawn", "note": "the line or commit that shows it"}]}
+JSON
+```
+`findings` are only this PR's new ones, with the ticket-wide ids you also put in the handoff (an id is never reused, even after it is
+fixed); `previous` lists, on a re-review, every finding still open on this PR from your last comment (`pr_review.py fetch <url>` shows
+them under `review.open`). Second person, direct, what and why. Then write the handoff below.
 Always through `handoff.py` (it refuses a score, a finding or a destination that breaks the rules above), then move the
 ticket. Findings use `{"id", "severity": "must|should|suggestion", "file": "path:line", "issue", "why", "fix"}`; name the
-repo in `file` when it is not obvious. `repos` is Build's list, with each PR's current `head` (merge mode refuses code
+repo in `file` when it is not obvious. `repos` is Build's list, with each PR's **pinned head** (the commit you read, confirmed unmoved just above; merge mode and QA refuse code
 that changed after this). Add `"story": "met" | "gap" | "none"` (the story verdict; `none` when the ticket has no
 story); the handoff command refuses an approval that says `gap`.
 - **5/5** (every repo a 5): `{"from":"review","to":"qa","result":"approved","score":5,"repo_scores":[{"repo","score"},…],

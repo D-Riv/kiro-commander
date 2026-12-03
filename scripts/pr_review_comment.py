@@ -6,7 +6,10 @@ The reviewer hands over a payload (JSON):
   head        the PR head commit reviewed (the comment is refused later if the PR has moved on)
   summary     two or three sentences: what the PR does, whether it is mergeable, the biggest risk
   verification[]  {cmd, result: pass|fail|skipped, note?}    what was actually run
-  findings[]  {severity: must|should|suggestion, file: "path:line", issue, why?, suggestion?}   NEW findings only
+  findings[]  {severity: must|should|suggestion, file: "path:line", issue, why?, suggestion?, id?}   NEW findings only
+              (id "R<n>" is optional: the pipeline's Review passes its ticket-wide ids so a PR comment and the handoff agree;
+              without one the next free number is used)
+  score       optional 1-5, shown on the first line; only the pipeline's Review sets it (reviews of other devs' PRs have none)
   questions[], looks_good[], not_checked[]                   plain strings
   previous[]  {id, status: fixed|open|withdrawn, note?}      round 2+: one entry for every finding still open from before
 Finding ids (R1, R2, …) are given here and never reused, so "R3" means the same thing in every round.
@@ -26,6 +29,7 @@ STATUS_ICON = {"fixed": "✅ fixed", "open": "❌ still open", "withdrawn": "↩
 RESULT_ICON = {"pass": "✅", "fail": "❌", "skipped": "⏭"}
 MAX_CHARS = 60000  # GitHub refuses comments over 65536
 FILE = re.compile(r"^[\w@./+-]+(:\d+(-\d+)?)?$")
+ID = re.compile(r"R[1-9]\d{0,5}")
 HEAD = re.compile(r"[0-9a-f]{7,40}")
 STATE = re.compile(r"```json\s*(\{.*?\})\s*```", re.S)
 
@@ -65,6 +69,8 @@ def check(p: dict, prior: dict | None) -> None:
         if not FILE.match(str(f.get("file", ""))):
             raise ReviewError(f"findings[{i}].file must look like path/to/file.ts:42, got {f.get('file')!r}")
         _text(f"findings[{i}].issue", f.get("issue"))
+        if f.get("id") is not None and not ID.match(str(f["id"])):
+            raise ReviewError(f"findings[{i}].id must look like R12, got {f['id']!r}")
         for k in ("why", "suggestion"):
             _text(f"findings[{i}].{k}", f.get(k), required=False)
     for i, v in enumerate(p.get("verification") or []):
@@ -74,6 +80,13 @@ def check(p: dict, prior: dict | None) -> None:
         _text(f"verification[{i}].note", v.get("note"), required=False)
     for k in ("questions", "looks_good", "not_checked"):
         _strings(k, p.get(k))
+    score = p.get("score")
+    if score is not None and (isinstance(score, bool) or not isinstance(score, int) or not 1 <= score <= 5):
+        raise ReviewError(f"score must be a whole number 1-5, got {score!r}")
+    given = [f["id"] for f in p.get("findings") or [] if f.get("id") is not None]
+    used = {f["id"] for f in (prior or {}).get("findings", [])}
+    if len(given) != len(set(given)) or used & set(given):
+        raise ReviewError(f"finding ids must be new and unique; already used or repeated: {', '.join(sorted(used & set(given)) or sorted(set(g for g in given if given.count(g) > 1)))}")
     open_before = {f["id"] for f in (prior or {}).get("findings", []) if f.get("status") == "open"}
     prev = p.get("previous") or []
     if not prior and prev:
@@ -102,13 +115,20 @@ def merge(p: dict, prior: dict | None) -> dict:
             f["status"], f["note"] = notes[f["id"]]["status"], (notes[f["id"]].get("note") or "").strip()
             if f["status"] != "open":
                 f["closed_in"] = rnd
-    n = max([int(f["id"][1:]) for f in found] + [0])
+    n = max([int(f["id"][1:]) for f in found] + [int(f["id"][1:]) for f in p.get("findings") or [] if f.get("id")] + [0])
     for f in p.get("findings") or []:
-        n += 1
-        found.append({"id": f"R{n}", "severity": f["severity"], "file": f["file"], "issue": f["issue"].strip(),
+        if f.get("id"):
+            fid = f["id"]
+        else:
+            n += 1
+            fid = f"R{n}"
+        found.append({"id": fid, "severity": f["severity"], "file": f["file"], "issue": f["issue"].strip(),
                       "why": (f.get("why") or "").strip(), "suggestion": (f.get("suggestion") or "").strip(),
                       "status": "open", "round": rnd})
-    return {"v": VERSION, "round": rnd, "head": p["head"], "findings": found}
+    state = {"v": VERSION, "round": rnd, "head": p["head"], "findings": found}
+    if p.get("score") is not None:
+        state["score"] = p["score"]
+    return state
 
 
 def _where(f: dict, repo: str, head: str) -> str:
@@ -149,6 +169,8 @@ def render(p: dict, state: dict, ctx: dict) -> str:
     if ctx.get("since"):
         s = ctx["since"]
         out.append(f"**Since round {rnd - 1}:** {s['commits']} new commit(s), {s['files']} file(s) touched.")
+    if state.get("score") is not None:
+        out.append(f"**Score:** {state['score']}/5")
     out.append(_status_line(state["findings"]))
     if old:
         rows = ["| | Finding | Where | Status |", "|---|---|---|---|"]

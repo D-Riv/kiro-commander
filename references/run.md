@@ -32,9 +32,9 @@ pick ONE ticket, in this priority order (ties: lowest item_id):
   1. Human Review ─► approval.py check <id> --gate final
         approved ─► dispatch REVIEW in mode=merge        (then the ticket is Done)
         rejected ─► rebuild (see "The loop cap"): ticket → In Progress, dispatch BUILD with the person's reason
-        pending  ─► tell the user once ("#<id> is ready for your approval") and wait: approval.py wait --gate final
+        pending  ─► pr_heads.py check <id> first (moved ─► back to In Review, see "Watching the PRs"); else tell the user once ("#<id> is ready for your approval") and wait: approval.py wait --gate final
                     (see "Waiting for the human"); still pending → leave it, carry on with the other tickets
-  2. QA         ─► dispatch QA
+  2. QA         ─► pr_heads.py check <id>; moved ─► back to In Review (see "Watching the PRs"); else dispatch QA
   3. In Review  ─► dispatch REVIEW (mode=review)
   4. In Progress ─► plan awaiting approval? ─► approval.py wait (see "Waiting for approval")
                     otherwise dispatch BUILD (first pass after approval, a resume, or a rebuild)
@@ -78,6 +78,18 @@ opens the page in the browser (macOS `open`); a second call is a no-op. Each lan
 run `python3 scripts/dashboard.py stop` (it leaves a final static page). The page is
 `~/.kiro/kiro-commander/dashboard/index.html`; events are in `runs/<run>/events.jsonl`. A dashboard
 failure never stops the run: mention it once and carry on.
+## Watching the PRs
+Nothing polls GitHub on a timer. The PRs are checked at the moments a push would matter: Review pins them at its start and end,
+and the orchestrator checks before it dispatches QA and before it tells you a ticket is ready (and on every wait for you):
+`python3 scripts/pr_heads.py --config-name <ticket.config> check <id>` compares each PR's live head with the commit the newest
+handoff vouches for (Review's 5/5, or QA's pass). Exit 0: carry on. **Exit 1** (new commits, or a PR closed or merged by hand):
+the code QA would test, or you would approve, is not the code Review scored.
+- Say it in one line ("#<id>: acme/fe#12 got 2 new commits since the review: fix typo; wip. Reviewing them again").
+- `board.py set-status <id> "In Review"` and comment, in short markdown, what moved. Review runs next cycle against the live heads;
+  QA runs again after a new 5. This is not a build, so it does not count toward the four-build cap.
+- A PR that was merged or closed by hand: set the ticket Blocked and say which, so a person decides.
+- If a ticket has been sent back for moving heads more than 3 times, set it Blocked ("the PRs keep changing, a person decides").
+- `pr_heads.py` exit 2 (GitHub or board unreachable): report it and leave the ticket where it is. Never treat an error as "unchanged".
 ## Waiting for approval
 When a Build lane ends with "awaiting approval" the plan is on the ticket. Don't leave the user to find
 that out: tell them in one line ("Plan for #<id> is on the issue: reply `approved`, or `not approved: <why>`")
@@ -90,6 +102,7 @@ and run `python3 scripts/approval.py --config-name <ticket.config> wait <id> --t
 The user can also approve in chat ("approved #<id>"): then post `approved` on the ticket with
 `board.py comment` so the ticket keeps the record, and resume.
 ## Waiting for the human
+Run `pr_heads.py check <id>` before each `approval.py wait` call (see "Watching the PRs"): a push during your reading sends the ticket back to Review.
 Human Review is the second place the loop waits on a person (the first is the plan). When a ticket is in Human Review
 and the final gate is pending, say so in one line ("#<id> passed code review 5/5 and QA: read the PRs and reply
 `approved`, or `not approved: <why>`") and run `python3 scripts/approval.py --config-name <ticket.config> wait <id> --gate final

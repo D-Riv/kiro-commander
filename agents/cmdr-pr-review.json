@@ -81,7 +81,8 @@
           "*pr_review.py post*",
           "*pr_review.py render*",
           "git push*",
-          "git commit*"
+          "git commit*",
+          "*pr_review.py publish*"
         ],
         "effect": "deny"
       },
