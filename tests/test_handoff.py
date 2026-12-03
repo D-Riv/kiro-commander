@@ -141,7 +141,7 @@ class Handoff(unittest.TestCase):
         self.assertEqual(self.run_cli("write", "12", "--json", json.dumps(good)).returncode, 0)
         text = handoff.render({**good, "v": 1, "item_id": "3"})
         self.assertIn("Score per repo", text)
-        self.assertIn("acme/fe | 3/5 ★★★☆☆", text)
+        self.assertIn("| fe | 3/5 ★★★☆☆", text)
 
     def test_the_flow_is_build_review_qa_human(self):
         repos = [{"repo": "acme/fe", "pr": 1, "head": "abc"}]
@@ -175,7 +175,7 @@ class Handoff(unittest.TestCase):
         review = handoff.render({"from": "review", "to": "qa", "summary": "clean", "result": "approved", "score": 5, "v": 1,
                                  "item_id": "3", "repos": [{"repo": "a/b", "pr": 1, "head": "x"}],
                                  "findings": [{"severity": "suggestion", "file": "a:1", "issue": "rename"}]})
-        for want in ("**Review score:** 5/5 ★★★★★", "Notes for you (not blocking)", "🟢 Suggestion", "QA starts an isolated stack"):
+        for want in ("**Review score:** 5/5 ★★★★★", "Notes for you (not blocking)", "- `a:1`: rename", "QA starts an isolated stack"):
             self.assertIn(want, review)
         self.assertNotIn("reply `approved`", review, "the person is not asked until QA has passed")
 
@@ -210,7 +210,7 @@ class Handoff(unittest.TestCase):
             {"ac": "dark mode", "result": "pass"}]}
         text = handoff.render({**fail, "v": 1, "item_id": "3"})
         for want in ("## 🧪 QA → Build ❌", "**Expected:** visible", "**Actual:** blank", "[a.png](https://x/a.png)",
-                     "renders \\| fast", "Build picks the ticket up again"):
+                     "renders \\| fast", "- **renders | fast**", "### ❌ What failed", "Build picks the ticket up again"):
             self.assertIn(want, text)
         self.assertEqual(handoff.parse(text)["acs"][0]["repro"], "e2e.ts:40")
 

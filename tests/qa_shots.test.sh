@@ -33,10 +33,12 @@ ev ls-tree -r --name-only kc-evidence | grep -qx "42/$H7/05-add-component-fronte
 # 3. the table links are pinned to the evidence commit
 sha="$(ev rev-parse kc-evidence)"
 echo "$out" | grep -q "https://github.com/acme/fe/raw/$sha/42/$H7/03-add-component-frontend-desktop.png" || fail "raw sha url missing"
-echo "$out" | grep -q '^| add-component-frontend-mobile | .*width="220"' || fail "mobile row/width"
-echo "$out" | grep -q '^| add-component-frontend-tablet | .*width="320"' || fail "tablet row/width"
+echo "$out" | grep -q '^| add component | frontend mobile | <img .*width="220"' || fail "mobile row/width"
+echo "$out" | grep -q '^| add component | frontend tablet | <img .*width="320"' || fail "tablet row/width"
+echo "$out" | grep -q '^| add component | admin filled | <img .*width="480"' || fail "admin row"
 [ "$(echo "$out" | grep -c '<img')" = 5 ] || fail "want 5 images"
 echo "$out" | grep -q "not in this PR's diff" || fail "no note that the images are off the diff"
+echo "$out" | python3 "$(dirname "$S")/md_lint.py" check - --strict >/dev/null || fail "the screenshot table is not clean markdown: $(echo "$out" | python3 "$(dirname "$S")/md_lint.py" check -)"
 # 4. re-running with the same files makes no second commit
 before="$(ev rev-parse kc-evidence)"
 bash "$S" --worktree "$T/wt" --shots "$T/shots" --card 42 --repo acme/fe >/dev/null

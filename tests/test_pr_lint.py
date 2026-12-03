@@ -58,6 +58,8 @@ class Lint(unittest.TestCase):
             ("out of order", (TITLE, replace(replace(GOOD, "## 📋 Summary", "## ZZ"), "## ✅ Checklist", "## 📋 Summary") , BRANCH), "out of order"),
             ("related has no reference", (TITLE, replace(GOOD, "- Refs https://github.com/acme/board/issues/25", "- see the ticket"), BRANCH), "must reference the ticket"),
             ("short checklist", (TITLE, replace(GOOD, "- [ ] item 10", ""), BRANCH), "10 items"),
+            ("unclosed code block", (TITLE, GOOD + "\n```bash\nnpm test\n", BRANCH), "would not render on GitHub"),
+            ("broken table", (TITLE, GOOD + "\n| a | b |\n|---|---|\n| 1 | 2 | 3 |\n", BRANCH), "cells but the header has"),
             ("placeholder left", (TITLE, replace(GOOD, "Adds ComparisonBox", "Briefly explain what this PR does. Adds ComparisonBox"), BRANCH), "placeholder left"),
         ]
         for name, args, want in cases:

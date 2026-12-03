@@ -23,6 +23,8 @@ Full stack. 3 draft PRs.
 - Single type `api::home.home`, dynamic zone `sections`
 ## Strapi schema
 | field | type |
+|---|---|
+| title | string |
 ## GraphQL contract
 type X {}
 ## Frontend
@@ -72,6 +74,8 @@ class Validate(unittest.TestCase):
 
 UPDATE_PLAN = GOOD + """## What exists now
 | layer | now | change |
+|---|---|---|
+| BFF | model | add field |
 ## Impact
 Additive: aplus and primax both consume the component; neither breaks.
 """
@@ -81,7 +85,7 @@ class UpdatePlaybook(unittest.TestCase):
     def test_an_update_plan_needs_what_exists_now_and_impact(self):
         plan.validate(UPDATE_PLAN, 1, "multi-tenant-component-update")
         plan.validate(GOOD, 1)  # the base playbook is unchanged
-        for drop, why in (("## What exists now\n| layer | now | change |\n", "What exists now"), ("## Impact\nAdditive: aplus and primax both consume the component; neither breaks.\n", "Impact")):
+        for drop, why in (("## What exists now\n| layer | now | change |\n|---|---|---|\n| BFF | model | add field |\n", "What exists now"), ("## Impact\nAdditive: aplus and primax both consume the component; neither breaks.\n", "Impact")):
             with self.subTest(why):
                 with self.assertRaisesRegex(plan.PlanError, why):
                     plan.validate(UPDATE_PLAN.replace(drop, ""), 1, "multi-tenant-component-update")
@@ -161,6 +165,11 @@ class Post(unittest.TestCase):
         self.assertEqual(r.returncode, 2)
         self.assertEqual(self.comments(), [])
 
+    def test_a_plan_github_would_not_render_is_refused_before_it_is_posted(self):
+        r = self.post(GOOD.replace("|---|---|\n", "") + "\n```\nnever closed\n")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("would not render on GitHub", r.stderr)
+        self.assertEqual(self.comments(), [])
     def test_revision_flow_and_cap(self):
         self.post(GOOD)
         c = self.comments(); c.append({"body": "not approved: make title required", "createdAt": "2026-01-01T00:01:00Z"})

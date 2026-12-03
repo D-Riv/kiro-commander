@@ -6,11 +6,15 @@
 
 Checks: title present, at most 70 characters, no trailing period · branch uses `-`, never `/`, and ends in `-dr` ·
 all six sections present, in order, with real content (no template placeholders left) · the Related section
-points at something (#n or a link) · the checklist has all eleven items. Exit 0 clean, 1 with every problem listed.
+points at something (#n or a link) · the checklist has all eleven items · the markdown renders (md_lint.py: closed code blocks,
+tables whose rows match their header, no HTML GitHub strips). Exit 0 clean, 1 with every problem listed.
 It checks form, not truth: whether the checklist ticks are honest is the Review lane's judgement. stdlib only.
 """
 from __future__ import annotations
 import argparse, json, re, subprocess, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import md_lint  # noqa: E402
 
 SECTIONS = ("📋 Summary", "🧩 What Changed", "🧪 How to Test", "📂 Affected Files / Areas",
             "📍 Related Pull Request, Issues, or Tickets", "✅ Checklist")
@@ -49,6 +53,7 @@ def lint(title: str, body: str, branch: str) -> list[str]:
         if name.endswith("Checklist") and len(ITEM.findall(text)) < 11:
             problems.append(f"the checklist has {len(ITEM.findall(text))} items, the template has 11")
     problems += [f"template placeholder left in the body: {p}" for p in PLACEHOLDERS if p in body]
+    problems += [f"the body would not render on GitHub: {e}" for e in md_lint.lint(body)["errors"]]
     return problems
 
 

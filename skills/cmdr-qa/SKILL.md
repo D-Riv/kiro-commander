@@ -68,8 +68,7 @@ here stop your work.
 Your handoff (`handoff.py write`) IS your comment: it renders a headline, a linked PR table, a checks
 table, acceptance criteria with evidence, "not verified" bullets and a **Next** line, with the JSON
 folded away. Don't also post a prose summary of the same thing. Put what the reader needs to do in
-`summary` (for a human gate: what to merge, in what order). Any extra comment you must post uses
-short markdown: a `##` headline with one emoji, a table or bullets, no paragraphs over three lines.
+`summary` (for a human gate: what to merge, in what order). Anything you post on the ticket that is not your handoff or the plan goes through `note.py`, never a free-typed `board.py comment`: `python3 ~/.kiro/skills/kiro-commander/scripts/note.py --config-name <ticket.config> post <item_id> --kind blocked --title "<short>" --why "<what happened>" --next "<what a person should do>" [--detail "<bullet>"] [--log <file>]` (kinds: `blocked`, `moved`, `stopped`, `capped`, `info`). It gives every note the same shape, masks tokens in a log, and refuses markdown GitHub would not render.
 ## Lifecycle
 
 > **Board calls:** the ticket JSON carries a `config` field = the board it lives on.

@@ -92,7 +92,13 @@ def _call(cfg: dict, verb: str, rest: list):
         if verb == "check-approval":
             return provider.check_approval(cfg, rest[0])
         if verb == "comment":
-            return provider.comment(cfg, rest[0], " ".join(rest[1:]))
+            body = " ".join(rest[1:])
+            if cfg.get("provider") == "github":  # a comment GitHub would show as a broken table or strip HTML from is refused, not posted
+                import md_lint
+                bad = md_lint.lint(body)["errors"]
+                if bad:
+                    _die("comment refused, it would not render on GitHub:\n  " + "\n  ".join(bad) + "\nFix the markdown (see references/common/writing-standard.md) and post again.", 2)
+            return provider.comment(cfg, rest[0], body)
         if verb == "set-status":
             return provider.set_status(cfg, rest[0], rest[1])
         if verb == "create-card":

@@ -32,6 +32,8 @@ never touch another ticket, never move a ticket to Done.
 whenever the workspace binds more than one board. With a single board it is
 auto-selected and the flag may be omitted. The examples below omit it for brevity.
 
+## Comments on the ticket
+Your handoff and the plan are formatted for you (`handoff.py`, `plan.py`). Anything you post on the ticket that is not your handoff or the plan goes through `note.py`, never a free-typed `board.py comment`: `python3 ~/.kiro/skills/kiro-commander/scripts/note.py --config-name <ticket.config> post <item_id> --kind blocked --title "<short>" --why "<what happened>" --next "<what a person should do>" [--detail "<bullet>"] [--log <file>]` (kinds: `blocked`, `moved`, `stopped`, `capped`, `info`). It gives every note the same shape, masks tokens in a log, and refuses markdown GitHub would not render.
 ## Dashboard events (one line at each end)
 The live dashboard shows which agent is working on which ticket. First thing, tell it you
 started; last thing (on every exit: pass, fail, blocked), tell it you finished:

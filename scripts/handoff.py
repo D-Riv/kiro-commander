@@ -168,6 +168,7 @@ def stars(score) -> str:
 
 
 SEV_ICON = {"must": "🔴 Must fix", "should": "🟡 Should fix", "suggestion": "🟢 Suggestion"}
+RESULT_WORD = {"pass": "passed", "fail": "failed", "approved": "approved", "bounced": "sent back", "merged": "merged", "human-gated": "needs you", "blocked": "blocked"}
 
 
 def _cell(v) -> str:
@@ -186,6 +187,34 @@ def _pr(r: dict) -> str:
     return f"{repo}#{pr}"
 
 
+def _when(iso: str) -> str:
+    m = re.match(r"(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})", str(iso))
+    return f"{m.group(1)} {m.group(2)} UTC" if m else str(iso)
+def _short(repo) -> str:
+    return str(repo).split("/")[-1]
+def _findings(findings: list[dict], approved: bool) -> list[str]:
+    """Findings as a list a person can scan, grouped by how much each matters: the id, where, what, why, how to fix."""
+    out = []
+    for sev, title in (("must", "🔴 Must fix"), ("should", "🟡 Should fix"), ("suggestion", "🟢 Suggestions" if not approved else "Notes for you (not blocking)")):
+        mine = [f for f in findings if f.get("severity") == sev]
+        if not mine:
+            continue
+        items = []
+        for f in mine:
+            head = f"- {'**' + str(f['id']) + '** ' if f.get('id') else ''}`{f.get('file')}`: {f.get('issue')}"
+            sub = [f"  - **Why:** {f['why']}" for _ in [0] if f.get("why")] + [f"  - **Fix:** {f['fix']}" for _ in [0] if f.get("fix")]
+            items.append("\n".join([head] + sub))
+        out += [f"### {title}", "\n".join(items)]
+    return out
+def _failed(acs: list[dict]) -> list[str]:
+    bad = [a for a in acs if a.get("result") != "pass"]
+    if not bad:
+        return []
+    items = []
+    for a in bad:
+        sub = [f"  - **{k}:** {a[v]}" for k, v in (("Expected", "expected"), ("Actual", "actual"), ("Repro", "repro")) if a.get(v)]
+        items.append("\n".join([f"- **{a.get('ac')}**"] + sub))
+    return ["### ❌ What failed", "\n".join(items)]
 def _evidence(items) -> str:
     return "<br>".join(f"[{Path(str(e)).name}]({e})" if str(e).startswith("https://") else f"`{e}`" for e in items or [])
 
@@ -195,14 +224,16 @@ def render(p: dict) -> str:
     lane parses folded under <details>. Everything the parser needs stays in the JSON block."""
     lane, to = p["from"], p["to"]
     badge = RESULT_ICON.get(p.get("result", ""), "")
-    out = [f"## {LANE_ICON[lane]} {lane.title() if lane != 'qa' else 'QA'} → {to.title() if to != 'qa' else 'QA'} {badge}".rstrip(),
+    word = RESULT_WORD.get(p.get("result", ""), "")
+    out = [f"## {LANE_ICON[lane]} {lane.title() if lane != 'qa' else 'QA'} → {to.title() if to != 'qa' else 'QA'} {badge} {word}".rstrip(),
            f"> {p['summary']}"]
     if isinstance(p.get("score"), int):
         out.append(f"**Review score:** {p['score']}/5 {stars(p['score'])}")
     if p.get("story") in STORY_CHECKS:
         out.append(f"**User story:** {STORY_CHECKS[p['story']]}")
     if p.get("repo_scores"):
-        out += ["### Score per repo", _table(["Repo", "Score"], [[r.get("repo"), f"{r['score']}/5 {stars(r['score'])}"] for r in p["repo_scores"]])]
+        prs = {r.get("repo"): _pr(r) for r in p.get("repos") or []}
+        out += ["### Score per repo", _table(["Repo", "Score"], [[prs.get(r.get("repo")) or _short(r.get("repo")), f"{r['score']}/5 {stars(r['score'])}"] for r in p["repo_scores"]])]
     if p.get("tenant") and p["tenant"] != "-":
         out.append(f"**Tenant:** `{p['tenant']}`")
     if p.get("repos"):
@@ -213,18 +244,15 @@ def render(p: dict) -> str:
                 [[f"`{g.get('cmd')}`", f"{RESULT_ICON.get(g.get('result'), '')} {g.get('result')}", g.get("note")] for g in p["gates"]])]
     if p.get("acs"):
         out += ["### Acceptance criteria", _table(["", "Criterion", "Evidence"],
-                [[RESULT_ICON.get(a.get("result"), a.get("result")), a.get("ac") if a.get("result") == "pass" else
-                  f"{a.get('ac')}<br>**Expected:** {a.get('expected')}<br>**Actual:** {a.get('actual')}<br>**Repro:** {a.get('repro')}",
-                  _evidence(a.get("evidence"))] for a in p["acs"]])]
+                [[RESULT_ICON.get(a.get("result"), a.get("result")), a.get("ac"), _evidence(a.get("evidence"))] for a in p["acs"]])]
+        out += _failed(p["acs"])
     if isinstance(p.get("variants"), dict) and p["variants"].get("fields"):
         out += ["### Variant coverage", _table(["Field", "Values tested", "Not tested"],
                 [[f"`{f['field']}`", ", ".join(str(x) for x in f["values"] if x not in f["missing"] and x not in (f.get("waived") or {})) or "none",
                   "<br>".join([f"{m}: missing" for m in f["missing"]] + [f"{k}: waived, {r}" for k, r in (f.get("waived") or {}).items()]) or "-"]
                  for f in p["variants"]["fields"]])]
     if p.get("findings"):
-        title = "Notes for you (not blocking)" if p.get("result") == "approved" else "Findings"
-        out += [f"### {title}", _table(["Severity", "Where", "Issue"],
-                [[SEV_ICON.get(f.get("severity"), f.get("severity")), f"`{f.get('file')}`", f.get("issue")] for f in p["findings"]])]
+        out += _findings(p["findings"], p.get("result") == "approved")
     if isinstance(p.get("e2e_pr"), dict):
         out.append(f"**E2E spec (its own draft PR, not part of the reviewed code):** {_pr(p['e2e_pr'])}. Read it with the others; merge it after them if you want the spec kept.")
     if p.get("local_tests"):
@@ -234,7 +262,7 @@ def render(p: dict) -> str:
     out.append(f"**Next:** {next_step(p)}")
     js = json.dumps(p, indent=2, ensure_ascii=False)
     out.append(f"<details><summary>Machine-readable handoff (read by the next lane)</summary>\n\n```json\n{js}\n```\n\n</details>")
-    out.append(f"<sub>{MARKER} v{p.get('v', VERSION)} · ticket #{p.get('item_id', '?')} · {p.get('at', '')}</sub>")
+    out.append(f"<sub>{MARKER} v{p.get('v', VERSION)} · ticket #{p.get('item_id', '?')} · {_when(p.get('at', ''))}</sub>")
     return "\n\n".join(out) + "\n"
 def _plain(body: str) -> str:
     """Monday returns HTML; GitHub returns markdown. Reduce both to plain text."""

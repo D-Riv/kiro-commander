@@ -126,11 +126,11 @@ def draft(r: dict, extra_ac: list[str], content_source: str = "static", story: s
     acs = [a.format(c=r["component"], t=labels) for a in base] + [a.strip() for a in extra_ac if a.strip()]
     frontends = " + ".join(f"`{'advisorsplus' if t == 'aplus' else 'primax'}-app-fe`" for t in r["tenant"].split(","))
     body = (f"## 🧩 {r['component']} · {labels}\n\n"
-            f"| | |\n|---|---|\n| **Component** | `{r['component']}` |\n| **Tenant** | {labels} |\n"
-            f"| **Storybook source** | `{r['source']}` |\n"
-            f"| **Layers** | Strapi → BFF → {frontends} (Build checks `dev` and changes only what is missing) |\n"
-            f"| **Merge order** | Strapi → BFF → Frontend |\n"
-            + (f"| **Content comes from** | {CONTENT_FROM[content_source]} |\n" if content_source in CONTENT_FROM else "") + "\n"
+            f"- **Component:** `{r['component']}`\n- **Tenant:** {labels}\n"
+            f"- **Storybook source:** `{r['source']}`\n"
+            f"- **Layers:** Strapi, the BFF and {frontends} (Build checks `dev` and changes only what is missing)\n"
+            f"- **Merge order:** Strapi, then BFF, then Frontend\n"
+            + (f"- **Content comes from:** {CONTENT_FROM[content_source]}\n" if content_source in CONTENT_FROM else "") + "\n"
             f"### 📋 Ticket spec (read by the pipeline)\n```yaml\nplaybook: multi-tenant-component-create\ntenant: {r['tenant']}\n"
             f"component: {r['component']}\nsource: {r['source']}\n"
             + (f"content_source: {content_source}\n" if content_source != "static" else "") + "```\n\n"
@@ -212,10 +212,10 @@ def draft_update(component: str, tenant: str, change: str, extra_ac: list[str], 
     here = [n for n, v in (("Strapi", layers["strapi"]), ("BFF", layers["bff"])) if v] + [f"{c} frontend" for c, v in layers["frontends"].items() if v["files"]]
     missing = [c for c in codes if not layers["frontends"].get(c, {}).get("files")]
     body = (f"## 🔧 Update {component} · {', '.join(codes)}\n\n"
-            f"| | |\n|---|---|\n| **Component** | `{component}` (already built) |\n| **Tenant frontend(s) to change** | {', '.join(codes)} |\n"
-            f"| **Already wired in** | {', '.join(here) or 'nothing found'} |\n"
-            f"| **Other tenants using it** | {', '.join(c for c in found['consumers'] if c not in codes) or 'none found'} |\n"
-            + (f"| **Content comes from** | {CONTENT_FROM[content_source]} |\n" if content_source in CONTENT_FROM else "") + "\n"
+            f"- **Component:** `{component}` (already built)\n- **Tenant frontend(s) to change:** {', '.join(codes)}\n"
+            f"- **Already wired in:** {', '.join(here) or 'nothing found'}\n"
+            f"- **Other tenants using it:** {', '.join(c for c in found['consumers'] if c not in codes) or 'none found'}\n"
+            + (f"- **Content comes from:** {CONTENT_FROM[content_source]}\n" if content_source in CONTENT_FROM else "") + "\n"
             f"### 📋 Ticket spec (read by the pipeline)\n```yaml\nplaybook: multi-tenant-component-update\ntenant: {tenant}\n"
             f"component: {component}\nchange: {change}\n" + (f"content_source: {content_source}\n" if content_source != "static" else "") + "```\n\n"
             + story_md + "### ✅ Acceptance criteria\n" + "\n".join(f"- [ ] {a}" for a in acs) + "\n\n"

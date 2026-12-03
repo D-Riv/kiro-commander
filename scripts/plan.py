@@ -21,6 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import approval  # noqa: E402
+import md_lint  # noqa: E402
 
 REQUIRED = ("Summary", "Where it goes", "Strapi schema", "GraphQL contract", "Frontend", "Versions", "Risks")
 # Playbooks that need more than the base sections. An update says what exists now and what it touches, and a
@@ -51,6 +52,9 @@ def section(body: str, name: str) -> str:
 
 
 def validate(body: str, revision: int, playbook: str | None = None, data_source: str | None = None) -> None:
+    broken = md_lint.lint(body)["errors"]
+    if broken:
+        raise PlanError("the plan would not render on GitHub, so the person could not read it: " + "; ".join(broken))
     have = headings(body)
     need = (list(REQUIRED) + list(EXTRA.get(playbook or "", ())) + (["Data source"] if data_source in ("collection", "search", "filter") else [])
             + (["What changed"] if revision > 1 else []))
@@ -73,9 +77,9 @@ def validate(body: str, revision: int, playbook: str | None = None, data_source:
 
 
 def wrap(body: str, revision: int) -> str:
-    return (f"<!-- kc-plan rev={revision} -->\n# 🛑 APPROVAL NEEDED · Plan, revision {revision}\n\n{body.strip()}\n\n---\n"
+    return (f"<!-- kc-plan rev={revision} -->\n# 🛑 APPROVAL NEEDED · Plan, revision {revision}\n\n> **Read the plan below, then reply `approved` or `not approved: <what to change>`.** Nothing is built until you do.\n\n{body.strip()}\n\n---\n"
             "## 👉 Your move\n"
-            "Reply on this issue (the agent is watching and resumes by itself):\n\n"
+            "Reply on this issue. The run picks your answer up while `kc run` is going, or the next time you run it:\n\n"
             "- To approve, reply with the single word `approved` on its own line.\n"
             "- To change the plan, reply starting with `not approved:` and say what to change. The agent posts a revised plan.\n")
 

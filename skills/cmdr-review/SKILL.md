@@ -25,6 +25,7 @@ PR table, a findings table and a **Next** line, with the JSON folded away. Don't
 Also leave each PR's own findings on that PR, through `scripts/pr_review.py publish` (§7), never a hand-written `gh pr comment`: it
 writes one comment per round in the same layout as `/kc review`, keeps your finding ids, and on a re-review lists each earlier finding
 as fixed, still open or withdrawn and ticks the fixed ones in your earlier comment, so the PR reads top to bottom as the history.
+Anything you post on the ticket that is not your handoff or the plan goes through `note.py`, never a free-typed `board.py comment`: `python3 ~/.kiro/skills/kiro-commander/scripts/note.py --config-name <ticket.config> post <item_id> --kind blocked --title "<short>" --why "<what happened>" --next "<what a person should do>" [--detail "<bullet>"] [--log <file>]` (kinds: `blocked`, `moved`, `stopped`, `capped`, `info`). It gives every note the same shape, masks tokens in a log, and refuses markdown GitHub would not render.
 > **Board calls:** the ticket JSON carries a `config` field = the board it lives on. Pass
 > `--config-name <ticket.config>` on every `board.py` / `handoff.py` call when the workspace binds more than one
 > board. Examples below omit it.
@@ -127,7 +128,8 @@ story); the handoff command refuses an approval that says `gap`.
   "summary":"<what QA should pay attention to>","repos":[…with heads…],"findings":[<suggestions only, if any>]}`, then
   `board.py set-status <item_id> "QA"`. QA now tests the whole flow end to end. Nothing is merged and the person is not
   asked yet.
-- **Below 5**: `{"from":"review","to":"build","result":"bounced","score":<1-4>,"repo_scores":[…],"summary":…,"findings":[…]}`,
+- **Below 5**: `{"from":"review","to":"build","result":"bounced","score":<1-4>,"repo_scores":[…],"summary":…,"repos":[…with each PR's pinned head…],"findings":[…]}`
+  (`repos` makes the comment link every PR; findings show their id, where, what, why and the fix),
   then `board.py set-status <item_id> "In Progress"`. Build fixes and you review again; QA only runs on a 5. The
   orchestrator stops the loop after four builds and parks the ticket as Blocked for a person.
 - **Can't finish** (an environment or access problem, a truth-check you couldn't confirm): `"to":"human","result":"blocked"`

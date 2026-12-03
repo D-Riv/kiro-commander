@@ -143,7 +143,7 @@ class Create(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(made["label"], "status:backlog")
         self.assertIn("component: FeatureCards", made["body"])
-        self.assertIn("| **Tenant** | Advisors Plus |", made["body"])
+        self.assertIn("- **Tenant:** Advisors Plus", made["body"])
         self.assertIn("issues/77", r.stdout)
 
     def test_refuses_duplicate_unless_forced(self):

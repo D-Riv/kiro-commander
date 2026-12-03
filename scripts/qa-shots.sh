@@ -60,12 +60,15 @@ fi
 SHA=$(git -C "$EV" rev-parse HEAD)
 echo "### QA evidence · ticket $CARD · PR head \`$HEAD7\`"
 echo
-echo "| Step | Screenshot |"
-echo "|---|---|"
+echo "| Step | View | Screenshot |"
+echo "|---|---|---|"
 for f in "$EV/$DEST"/*.png; do
   b=$(basename "$f"); step=$(printf '%s' "${b%.png}" | sed -E 's/^[0-9]+-//')
+  # "variant-type-Dark-frontend-tablet" -> step "variant type Dark", view "frontend tablet"
+  tag=$(printf '%s' "$step" | sed -E 's/-(admin-filled|admin-published|frontend-(desktop|tablet|mobile))$//')
+  view=$(printf '%s' "${step#"$tag"}" | sed -E 's/^-//; s/-/ /g'); [ -n "$view" ] || view="-"
   w=480; case "$step" in *tablet) w=320 ;; *mobile) w=220 ;; esac
-  echo "| $step | <img src=\"https://github.com/$REPO/raw/$SHA/$DEST/$b\" width=\"$w\"> |"
+  echo "| $(printf '%s' "$tag" | sed 's/-/ /g') | $view | <img src=\"https://github.com/$REPO/raw/$SHA/$DEST/$b\" width=\"$w\"> |"
 done
 echo
 echo "<sub>Screenshots live on the \`$EVB\` branch, not in this PR's diff.</sub>"

@@ -117,14 +117,14 @@ class Update(tp.Preflight):
         for want in ("playbook: multi-tenant-component-update", "tenant: aplus", "component: ComparisonBox",
                      "change: add an optional footnote under each card", "- [ ] The footnote is hidden when empty",
                      "Content that already exists for this component keeps rendering unchanged",
-                     "| **Already wired in** | Strapi, BFF, aplus frontend |"):
+                     "- **Already wired in:** Strapi, BFF, aplus frontend"):
             self.assertIn(want, made["body"])
         self.assertNotIn("storybook", made["body"].lower())
 
     def test_an_update_for_a_tenant_that_doesnt_render_it_yet_says_so(self):
         r = self.run_py("update", "--story", STORY, "ComparisonBox", "--tenant", "primax", "--change", "start rendering it")
         self.assertIn("primax doesn't render this component yet", r.stdout)
-        self.assertIn("Other tenants using it** | aplus", r.stdout)
+        self.assertIn("Other tenants using it:** aplus", r.stdout)
 
     def test_refusals(self):
         cases = [(("update", "BrandNewThing", "--tenant", "aplus", "--change", "x"), "looks new"),

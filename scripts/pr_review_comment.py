@@ -147,7 +147,10 @@ def _item(f: dict, repo: str, head: str) -> str:
 
 
 def _group(title: str, items: list[str]) -> list[str]:
-    return [f"### {title}", *items] if items else []
+    return [f"### {title}", "\n".join(items)] if items else []
+def _cell(text: str) -> str:
+    """Text for a table cell: a `|` or a newline would split the row, even inside backticks."""
+    return " ".join(str(text).split()).replace("|", "\\|")
 
 
 def _status_line(findings: list[dict]) -> str:
@@ -176,12 +179,12 @@ def render(p: dict, state: dict, ctx: dict) -> str:
         rows = ["| | Finding | Where | Status |", "|---|---|---|---|"]
         for f in old:
             note = f" {f['note']}" if f.get("note") else ""
-            rows.append(f"| {SEV_ICON[f['severity']]} | **{f['id']}** {f['issue']} | {_where(f, repo, head)} | {STATUS_ICON[f['status']]}{note} |")
-        out += ["### Earlier findings", *rows]
+            rows.append(f"| {SEV_ICON[f['severity']]} | **{f['id']}** {_cell(f['issue'])} | {_where(f, repo, head)} | {STATUS_ICON[f['status']]} {_cell(note)} |")
+        out += ["### Earlier findings", "\n".join(rows)]
     if p.get("verification"):
         rows = ["| Check | Result | Note |", "|---|---|---|"]
-        rows += [f"| `{v['cmd']}` | {RESULT_ICON[v['result']]} {v['result']} | {(v.get('note') or '').strip()} |" for v in p["verification"]]
-        out += ["### Verification", *rows]
+        rows += [f"| `{_cell(v['cmd'])}` | {RESULT_ICON[v['result']]} {v['result']} | {_cell(v.get('note') or '')} |" for v in p["verification"]]
+        out += ["### Verification", "\n".join(rows)]
     for sev in SEVERITIES:
         out += _group(SEV_TITLE[sev] + (" (blocking)" if sev == "must" else ""), [_item(f, repo, head) for f in fresh if f["severity"] == sev])
     out += _group("❓ Questions for the author", [f"- {q}" for q in _strings("questions", p.get("questions"))])

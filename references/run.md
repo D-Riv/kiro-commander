@@ -46,8 +46,7 @@ nothing left to pick ─► report the final summary and stop (tickets waiting o
 ### The loop cap
 Before dispatching Build for a ticket that already has a build, count them:
 `python3 scripts/handoff.py --config-name <ticket.config> count <item_id> --from build`. At **4 or more**, don't build
-again: `board.py set-status <item_id> "Blocked"` and comment (short markdown) with the latest Review findings or
-rejection reason and "stopped after 4 builds, a person needs to decide". Otherwise dispatch Build in rebuild mode
+again: `board.py set-status <item_id> "Blocked"` and post `note.py post <item_id> --kind capped --title "<ticket name>" --why "<the latest Review finding or rejection reason>" --next "read the findings, then decide: fix it by hand, change the ticket, or approve as is"`. Otherwise dispatch Build in rebuild mode
 and pass it the reason (Review's findings, QA's failure, or the person's `not approved: …` text).
 Every board verb that acts on ONE ticket (`get-card`, `comment`, `set-status`,
 `check-approval`) must target the ticket's own board: pass `--config-name <ticket.config>`
@@ -85,10 +84,10 @@ and the orchestrator checks before it dispatches QA and before it tells you a ti
 handoff vouches for (Review's 5/5, or QA's pass). Exit 0: carry on. **Exit 1** (new commits, or a PR closed or merged by hand):
 the code QA would test, or you would approve, is not the code Review scored.
 - Say it in one line ("#<id>: acme/fe#12 got 2 new commits since the review: fix typo; wip. Reviewing them again").
-- `board.py set-status <id> "In Review"` and comment, in short markdown, what moved. Review runs next cycle against the live heads;
+- `board.py set-status <id> "In Review"` and `note.py post <id> --kind moved --title "<repo>#<pr> got new commits" --why "<what arrived>" --next "nothing: Review checks the new commits next"`. Review runs next cycle against the live heads;
   QA runs again after a new 5. This is not a build, so it does not count toward the four-build cap.
-- A PR that was merged or closed by hand: set the ticket Blocked and say which, so a person decides.
-- If a ticket has been sent back for moving heads more than 3 times, set it Blocked ("the PRs keep changing, a person decides").
+- A PR that was merged or closed by hand: set the ticket Blocked and post `note.py post <id> --kind blocked --title "<repo>#<pr> was <merged|closed> by hand" --why "…" --next "decide whether the ticket is finished"`.
+- If a ticket has been sent back for moving heads more than 3 times, set it Blocked with a `blocked` note ("the PRs keep changing").
 - `pr_heads.py` exit 2 (GitHub or board unreachable): report it and leave the ticket where it is. Never treat an error as "unchanged".
 ## Waiting for approval
 When a Build lane ends with "awaiting approval" the plan is on the ticket. Don't leave the user to find
@@ -134,8 +133,8 @@ The names are tiers — map them to whatever concrete models the host exposes
 
 ## Resumability
 
-State lives on the board, not in orchestrator memory. `stop` comments
-"stopped mid-flight" on in-flight tickets and ends subagents; the next `run` reads the
+State lives on the board, not in orchestrator memory. `stop` posts a
+`note.py post <id> --kind stopped --title "stopped mid-flight" --why "<where it was>" --next "nothing: the next run resumes it"` on in-flight tickets and ends subagents; the next `run` reads the
 board and resumes — a ticket left in `In Progress`, `QA`, `In Review` or `Human Review` is
 re-dispatched to the matching lane. This is why lanes must leave the ticket status accurate at every exit.
 
@@ -147,6 +146,9 @@ re-dispatched to the matching lane. This is why lanes must leave the ticket stat
 2. **The final approval.** After the code review scores a ticket 5/5 and QA passes, the ticket sits in **Human Review** until the person
    replies **`approved`** (merge) or **`not approved: <reason>`** (rework). `approval.py ... --gate final` reads it.
 Nothing else needs the person: every other step, including the QA ↔ Build ↔ Review loop, is hands-off.
+## Comments on a ticket
+Anything you post on the ticket that is not your handoff or the plan goes through `note.py`, never a free-typed `board.py comment`: `python3 ~/.kiro/skills/kiro-commander/scripts/note.py --config-name <ticket.config> post <item_id> --kind blocked --title "<short>" --why "<what happened>" --next "<what a person should do>" [--detail "<bullet>"] [--log <file>]` (kinds: `blocked`, `moved`, `stopped`, `capped`, `info`). It gives every note the same shape, masks tokens in a log, and refuses markdown GitHub would not render.
+The handoffs and the plan are already formatted; `board.py comment` refuses markdown GitHub would not render (an unclosed code block, a table with a different number of cells in a row, HTML that is stripped).
 ## Reconciliation honesty
 
 - A dispatch receipt is not completion. Read the subagent's actual completion event.
