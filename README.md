@@ -243,7 +243,7 @@ The agents need it in their environment, but you should never paste it into a ch
 Typed to the agent in a kiro-cli chat (`kc`), not into your shell. **`/kc` is shorthand for `/kiro-commander`:**
 `/kc onboard`, `/kc add <url>`, `/kc review <pr url>`, `/kc run`, `/kc status` and `/kc stop` do exactly what the long form does.
 From your terminal, the same verbs start the agent already running them: `kc onboard`, `kc add <url>`, `kc review <pr url>`,
-`kc run [--low|--high]`, `kc status`, `kc stop`. The chat stays open afterwards.
+`kc run [--low|--high]`, `kc status`, `kc stop`. The chat stays open afterwards. (`kc watch` is different: a plain script, not a chat, that polls PRs you reviewed; see below.)
 A mistyped command (`kc doctore`) stops with "Did you mean: kc doctor?" instead of opening a chat. Any other text, or a quoted sentence, is sent to the agent as a message.
 (`./install.sh` puts a tiny `kc` skill beside the pack to make that work; start a new chat after installing.)
 
@@ -523,6 +523,13 @@ logged in: no board, ticket or onboarding, and no score.
    changed, then posts a short **round 2** comment: a table of earlier findings (✅ fixed, ❌ still open, ↩ withdrawn, each with a
    note), anything new, and a one-line status (*Nothing left to fix* or *n items still to fix*). It also ticks the fixed items in the
    earlier comment and links it forward, so you can scan the PR from the top: what was found, what was fixed, what is left.
+
+6. **Know when they push: `kc watch`.** Posting a review puts the PR on a watch list. In a spare terminal, `kc watch` checks GitHub
+   every 5 minutes (`--interval`, minimum 30 s; `--once` for a single check) and, when the author pushes, prints what arrived and sends
+   a macOS notification ("acme/web#42 has new commits since review round 1: fix escaping. Re-review: kc review <url>"). It tells you
+   once per new push, drops a PR that was merged or closed, and never starts an agent or posts anything: you decide when to run
+   `kc review <url>` again. `kc watch <url>` adds a PR you reviewed by hand, `kc watch list` shows the list. This polling is only for
+   `kc review`; the pipeline's tickets don't poll, because their lanes hand off to each other.
 
 Re-reviews recognise your earlier review from a hidden marker in your own comments, so they work from any machine logged in to
 the same GitHub account, and a comment someone else posted never counts. `python3 scripts/pr_review.py` has the individual steps

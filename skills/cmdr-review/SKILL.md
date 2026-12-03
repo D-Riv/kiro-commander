@@ -33,8 +33,8 @@ as fixed, still open or withdrawn and ticks the fixed ones in your earlier comme
 ## 0. Pin what you are reviewing
 PRs change under you: a dev pushes, or Build pushed after its handoff. Right away run
 `python3 scripts/pr_heads.py --config-name <ticket.config> check <item_id>` and write down each repo's `actual` head: **those are
-the commits you are reviewing**. Exit 1 here is normal on a re-review (the fix is new); on a first review it means someone pushed
-after Build's handoff, so say so in your summary. If a PR is closed or merged, stop: `"to":"human","result":"blocked"`.
+the commits you are reviewing**. Build's handoff is the baseline, including on a re-review (its rebuild handoff names the fix), so exit 1
+here means someone pushed after Build's handoff: say so in your summary and review the live head. If a PR is closed or merged, stop: `"to":"human","result":"blocked"`.
 ## 1. Your own pass first
 Before reading Build's PR text, read the ticket's user story (`### 🙋 User story`; older tickets have none) and the
 acceptance criteria, then each repo's raw diff and write down 2-4 hypotheses:

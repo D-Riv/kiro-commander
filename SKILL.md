@@ -114,7 +114,8 @@ orchestrator: the sub-agent reads and judges, you show the comment and only post
 5. **Post.** `python3 scripts/pr_review.py post <url> --digest <digest of the approved preview>`. It refuses if the text
    changed since the preview, or the PR got new commits (then fetch and review again). Report the comment URL. On a
    re-review it also ticks the findings that are fixed in the earlier comment and links it to the new round.
-6. **Next time.** After the author pushes fixes, `/kc review <same url>` again: the sub-agent checks every earlier finding
+6. **Watching.** The post adds the PR to the `kc watch` list (`scripts/pr_watch.py`), so say: "I'm tracking this PR: run `kc watch` in a spare terminal and it will tell you when the author pushes." The orchestrator never polls for this itself.
+7. **Next time.** After the author pushes fixes, `/kc review <same url>` again: the sub-agent checks every earlier finding
    against the new commits (fixed, still open, or withdrawn with a reason) and reviews only what changed. The PR then reads
    top to bottom as: round 1 (what was found), round 2 (what was fixed, what is left, anything new), and so on.
 Rules: the comment is the only thing this verb ever writes to the PR. It never approves, requests changes, merges, pushes to

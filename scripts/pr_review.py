@@ -8,7 +8,8 @@
   pr_review.py render   <pr> --file F|-            validate the reviewer's payload, save it as the draft, print the preview + its digest
   pr_review.py publish  <pr> --file F|-            render and post in one step, no preview (the pipeline's Review lane, on the PRs it scores)
   pr_review.py post     <pr> --digest X            post exactly the previewed draft (refused if its digest or the PR head changed);
-                                                   on a re-review also ticks the fixed items in your earlier comments
+                                                   on a re-review also ticks the fixed items in your earlier comments, and adds the PR
+                                                   to the `kc watch` list (see pr_watch.py)
 <pr> is https://github.com/<owner>/<repo>/pull/<n> or <owner>/<repo>#<n>. Payload and comment format: pr_review_comment.py.
 It only ever comments. It never approves, requests changes, merges, pushes to the PR, or edits anyone else's comment. stdlib only.
 """
@@ -186,7 +187,7 @@ def cmd_post(repo: str, n: str, payload: dict, want: str | None) -> dict:
                stdin=json.dumps({"body": C.mark_updated(e["body"], state, url)}))
         except PrError as err:
             warn.append(f"could not update your earlier comment {e['url']}: {err}")
-    return {"posted": url, "round": state["round"], "open": sum(f["status"] == "open" for f in state["findings"]), "warnings": warn}
+    return {"posted": url, "round": state["round"], "head": state["head"], "open": sum(f["status"] == "open" for f in state["findings"]), "warnings": warn}
 
 
 def main(argv: list[str]) -> int:
@@ -221,6 +222,12 @@ def main(argv: list[str]) -> int:
                 ap.error("post needs --digest <the digest printed by render>")
             out = cmd_post(repo, n, payload, a.digest if a.cmd == "post" else None)
             draft.unlink(missing_ok=True)  # one preview, one post
+            if a.cmd == "post":  # a review of someone else's PR: `kc watch` now tells you when they push (the pipeline's `publish` is not watched)
+                try:
+                    import pr_watch
+                    pr_watch.record(repo, n, out["head"], out["round"])
+                except Exception as err:  # never fail a posted review over the watch list
+                    print(f"pr_review: review posted, but could not add it to the watch list: {err}", file=sys.stderr)
         print(json.dumps(out, indent=2))
         return 0
     except PrError as e:
