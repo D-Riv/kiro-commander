@@ -30,7 +30,7 @@ TENANTS = {"aplus": ("advisors-plus", "Advisors Plus"), "primax": ("primax", "Pr
 BASE_AC = (
     "Editor can add {c} to a page in Strapi and fill every field",
     "The published page renders it on the {t} frontend (visible, not blank, no console errors)",
-    "Editing a text field and switching each variant in Strapi is reflected on the frontend",
+    "Editing a text field in Strapi is reflected on the frontend, and every value of every enum field and both states of every toggle changes the page as intended (tested one field at a time)",
 )
 
 
@@ -97,7 +97,7 @@ DYNAMIC_AC = {
         "Editor can add {c} to a page in Strapi and set its settings (title, counts, tags); there is no card content to fill in",
         "The published page on the {t} frontend renders the items the BFF's content feed returns for those settings: the right items, in order, up to the first-batch count",
         "Load more reveals the next batch and stops when nothing is left",
-        "Changing a setting in Strapi (a count or a tag filter) changes what renders",
+        "Changing a setting in Strapi (a count, a tag filter, or any enum or toggle, every value of it) changes what renders",
         "With no matching content the section shows a sensible empty state, not a broken layout"),
     "filter": (
         "Editor can add {c} to a page in Strapi and set its settings; the filter options are not typed into Strapi",

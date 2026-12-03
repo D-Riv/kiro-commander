@@ -86,6 +86,16 @@ def validate_review(p: dict, need) -> None:
             need(r, ["repo", "pr", "head"], f"repos[{i}]")
 
 
+def variants_gaps(p: dict) -> list[str]:
+    """The fields whose enum values or toggle states were not all tested. `variants` is enum_matrix.py coverage --json (optional)."""
+    v = p.get("variants")
+    if v is None:
+        return []
+    fields = v.get("fields") if isinstance(v, dict) else None
+    if not isinstance(fields, list) or any(not isinstance(f, dict) or not isinstance(f.get("field"), str) or not isinstance(f.get("values"), list)
+                                           or not isinstance(f.get("missing"), list) for f in fields):
+        raise HandoffError("variants must be the output of enum_matrix.py coverage --json: {fields: [{field, values, missing, ...}]}")
+    return [f["field"] for f in fields if f["missing"] or not (f.get("admin_shot") or set(f.get("waived") or {}) == set(f["values"]))]
 def validate(p: dict) -> None:
     def need(obj, keys, where):
         missing = [k for k in keys if obj.get(k) in (None, "", [])]
@@ -118,10 +128,14 @@ def validate(p: dict) -> None:
             need(a, rules["acs"], f"acs[{i}]")
         if p["result"] == "pass":
             need(p, ["local_tests", "repos"], "qa pass handoff")
+            if variants_gaps(p):
+                raise HandoffError(f"variant coverage is incomplete for: {', '.join(variants_gaps(p))}; test every value (or waive it with a reason)")
             if p["to"] != "human" or any(a["result"] != "pass" for a in p["acs"]):
                 raise HandoffError("a qa pass goes to the person and every acceptance criterion must pass")
         elif p["to"] != "build":
             raise HandoffError("a qa fail goes back to build")
+        else:
+            variants_gaps(p)  # shape only: a failing run may report an incomplete matrix
     if lane == "review":
         validate_review(p, need)
 
@@ -195,6 +209,11 @@ def render(p: dict) -> str:
                 [[RESULT_ICON.get(a.get("result"), a.get("result")), a.get("ac") if a.get("result") == "pass" else
                   f"{a.get('ac')}<br>**Expected:** {a.get('expected')}<br>**Actual:** {a.get('actual')}<br>**Repro:** {a.get('repro')}",
                   _evidence(a.get("evidence"))] for a in p["acs"]])]
+    if isinstance(p.get("variants"), dict) and p["variants"].get("fields"):
+        out += ["### Variant coverage", _table(["Field", "Values tested", "Not tested"],
+                [[f"`{f['field']}`", ", ".join(str(x) for x in f["values"] if x not in f["missing"] and x not in (f.get("waived") or {})) or "none",
+                  "<br>".join([f"{m}: missing" for m in f["missing"]] + [f"{k}: waived, {r}" for k, r in (f.get("waived") or {}).items()]) or "-"]
+                 for f in p["variants"]["fields"]])]
     if p.get("findings"):
         title = "Notes for you (not blocking)" if p.get("result") == "approved" else "Findings"
         out += [f"### {title}", _table(["Severity", "Where", "Issue"],

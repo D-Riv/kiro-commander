@@ -96,8 +96,14 @@ As the base playbook §5, on the isolated stack, with these differences:
 - **Extend the component's existing spec** (`e2e/components/<kebab>.e2e.ts`) instead of making a new one; if there is none on the
   base branch, create it from the template, with tests for the existing fields too.
 - A **regression test** fills the component the old way (none of the new fields) and checks it renders as before; **new tests**
-  prove the change (each new variant, the new field set and then emptied, the fixed mapping).
-- Screenshots are tagged `update-<what changed>`, for the changed behaviour at desktop and mobile.
+  prove the change (the new field set and then emptied, the fixed mapping).
+- **Every value of an enum or toggle the change touches is tested, not only the new one**, so an existing value cannot regress
+  unseen. "Touches" means the change adds, renames or removes a value of that field, or edits the code that maps or styles it
+  (check the diff). Run `enum_matrix.py matrix <Component> --strapi <worktree> --only <those fields> --out <file>` and follow the
+  base playbook §5 (one field at a time, default last, `KC_ENUM_MATRIX`, `enum_matrix.py coverage`). Say in the QA report which
+  fields you judged untouched and why.
+- Screenshots of the changed behaviour are tagged `update-<what changed>`, at desktop, tablet and mobile (frontend; the Strapi
+  admin at desktop only).
 
 ### 6. Draft PRs and hand-off
 As the base playbook §6. "What Changed" lists the delta and says ADDITIVE, FIX or BREAKING; "Related" includes the migration
@@ -111,4 +117,5 @@ section for a breaking change.
       (`git diff --name-only origin/<base>... | grep -E 'components/mappings/|schema-combined.graphql'` prints nothing)
 - [ ] Every other tenant that consumes the component still type-checks and renders (its fragment and types for each changed field)
 - [ ] A test pins the old behaviour and a new test covers the change; the e2e spec was extended, not replaced
+- [ ] Every value of each enum or toggle the change touches has a test and frontend shots at desktop, tablet and mobile (the handoff's `variants` table), not only the new value
 - [ ] The contract doc has a change-log entry that says whether it is breaking; the UI library pin changed only if the change needs it, and exactly

@@ -34,7 +34,12 @@ export interface KcConfig {
 export const STRAPI = process.env.KC_STRAPI_URL ?? 'http://localhost:1337';
 export const SETTLE_MS = Number(process.env.KC_CACHE_TIMEOUT_MS ?? 45_000);
 const SHOTS_DIR = process.env.KC_SHOTS_DIR ?? 'test-results/kc-shots';
-export const VIEWPORTS = [{ name: 'desktop', width: 1440, height: 900 }, { name: 'mobile', width: 390, height: 844 }];
+// Frontend screenshots only; the Strapi admin is shot at desktop. Names are part of the evidence filenames (enum_matrix.py coverage reads them).
+export const VIEWPORTS = [
+  { name: 'desktop', width: 1440, height: 900 },
+  { name: 'tablet', width: 768, height: 1024 },
+  { name: 'mobile', width: 390, height: 844 },
+];
 
 let cfg: KcConfig;
 let editUrl = '';
@@ -172,6 +177,12 @@ export async function chooseOption(admin: Page, label: RegExp, option: string): 
   await admin.getByRole('option', { name: option, exact: true }).click();
 }
 
+/** Switch the boolean field labelled `label` on or off. UNPROVEN selector (Strapi 5 renders booleans as a labelled switch);
+ *  the first run that fails here should fix it HERE, once, and say so in the QA report. */
+export async function setToggle(admin: Page, label: RegExp, on: boolean): Promise<void> {
+  const sw = admin.getByRole('switch', { name: label });
+  await ((await sw.count()) > 0 ? sw : admin.getByLabel(label)).first().setChecked(on);
+}
 /** Click the n-th repeatable "Add an entry" button on the page. */
 export const addEntry = (admin: Page, nth: number): Promise<void> => admin.getByRole('button', { name: 'Add an entry' }).nth(nth).click();
 
@@ -188,19 +199,21 @@ export function shotPath(tag: string, suffix: string): string {
 }
 
 /** Publish (not just Save): the frontend only shows the published version. With a `tag`, shoots the
- *  admin before (fields filled) and after (published). Admin shots are desktop only. */
-export async function saveAndPublish(admin: Page, tag?: string): Promise<void> {
+ *  admin before (fields filled) and after (published). Admin shots are desktop only, and `adminShots: false`
+ *  skips them (an enum field is shot in the admin once, not once per value). */
+export async function saveAndPublish(admin: Page, tag?: string, opts: { adminShots?: boolean } = {}): Promise<void> {
   const mask = [admin.getByText(/token=/)]; // the Public Preview URL carries a preview token
-  if (tag) await admin.screenshot({ path: shotPath(tag, 'admin-filled'), fullPage: true, mask });
+  const shoot = tag !== undefined && opts.adminShots !== false;
+  if (tag && shoot) await admin.screenshot({ path: shotPath(tag, 'admin-filled'), fullPage: true, mask });
   const publish = admin.getByRole('button', { name: /^publish$/i });
   await publish.click();
   await expect(publish).toBeDisabled(); // nothing left to publish once the document is published
   await expect(admin.getByText('Published', { exact: true }).first()).toBeVisible(); // header status badge
-  if (tag) await admin.screenshot({ path: shotPath(tag, 'admin-published'), fullPage: true, mask });
+  if (tag && shoot) await admin.screenshot({ path: shotPath(tag, 'admin-published'), fullPage: true, mask });
 }
 
 /** Poll the published page until `check` passes; fails on console errors, page errors or 5xx.
- *  With a `tag`, shoots the component at desktop and mobile once it passes. */
+ *  With a `tag`, shoots the component at desktop, tablet and mobile once it passes. */
 export async function expectOnFrontend(admin: Page, check: (section: Locator, page: Page) => Promise<void>, tag?: string): Promise<void> {
   const page = await admin.context().newPage();
   const problems: string[] = [];

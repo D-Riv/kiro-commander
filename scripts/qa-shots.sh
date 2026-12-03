@@ -64,7 +64,7 @@ echo "| Step | Screenshot |"
 echo "|---|---|"
 for f in "$EV/$DEST"/*.png; do
   b=$(basename "$f"); step=$(printf '%s' "${b%.png}" | sed -E 's/^[0-9]+-//')
-  w=480; case "$step" in *mobile) w=220 ;; esac
+  w=480; case "$step" in *tablet) w=320 ;; *mobile) w=220 ;; esac
   echo "| $step | <img src=\"https://github.com/$REPO/raw/$SHA/$DEST/$b\" width=\"$w\"> |"
 done
 echo

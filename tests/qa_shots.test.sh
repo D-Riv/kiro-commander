@@ -15,7 +15,7 @@ git -C "$T/wt" checkout -q -b feature-x-dr; echo change >> "$T/wt/f"; git -C "$T
 git -C "$T/wt" push -q origin feature-x-dr 2>/dev/null
 PR_HEAD="$(git -C "$T/wt" rev-parse HEAD)"; H7="$(git -C "$T/wt" rev-parse --short=7 HEAD)"
 mkdir "$T/shots"
-for n in 01-add-component-admin-filled 02-add-component-admin-published 03-add-component-frontend-desktop 04-add-component-frontend-mobile; do printf 'png-%s' "$n" > "$T/shots/$n.png"; done
+for n in 01-add-component-admin-filled 02-add-component-admin-published 03-add-component-frontend-desktop 04-add-component-frontend-tablet 05-add-component-frontend-mobile; do printf 'png-%s' "$n" > "$T/shots/$n.png"; done
 ev() { git --git-dir="$T/origin.git" "$@"; }
 
 out="$(bash "$S" --worktree "$T/wt" --shots "$T/shots" --card 42 --repo acme/fe)"
@@ -28,13 +28,14 @@ out="$(bash "$S" --worktree "$T/wt" --shots "$T/shots" --card 42 --repo acme/fe)
 ! ev ls-tree -r --name-only feature-x-dr | grep -q png || fail "images reached the PR branch"
 # 2. they are on the evidence branch, one folder per ticket and PR head, and it shares no history with dev
 ev rev-parse --verify -q kc-evidence >/dev/null || fail "no evidence branch on origin"
-ev ls-tree -r --name-only kc-evidence | grep -qx "42/$H7/04-add-component-frontend-mobile.png" || fail "image missing on the evidence branch"
+ev ls-tree -r --name-only kc-evidence | grep -qx "42/$H7/05-add-component-frontend-mobile.png" || fail "image missing on the evidence branch"
 [ -z "$(ev merge-base kc-evidence dev 2>/dev/null || true)" ] || fail "the evidence branch shares history with dev"
 # 3. the table links are pinned to the evidence commit
 sha="$(ev rev-parse kc-evidence)"
 echo "$out" | grep -q "https://github.com/acme/fe/raw/$sha/42/$H7/03-add-component-frontend-desktop.png" || fail "raw sha url missing"
 echo "$out" | grep -q '^| add-component-frontend-mobile | .*width="220"' || fail "mobile row/width"
-[ "$(echo "$out" | grep -c '<img')" = 4 ] || fail "want 4 images"
+echo "$out" | grep -q '^| add-component-frontend-tablet | .*width="320"' || fail "tablet row/width"
+[ "$(echo "$out" | grep -c '<img')" = 5 ] || fail "want 5 images"
 echo "$out" | grep -q "not in this PR's diff" || fail "no note that the images are off the diff"
 # 4. re-running with the same files makes no second commit
 before="$(ev rev-parse kc-evidence)"

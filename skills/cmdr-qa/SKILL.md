@@ -98,8 +98,8 @@ short markdown: a `##` headline with one emoji, a table or bullets, no paragraph
    branch (when the repo has a runner), but **never commit the images to it**: they go to the side branch below.
    For a `multi-tenant-component-create` ticket the reviewer must SEE the feature on the PR. Run the
    spec with `KC_SHOTS_DIR=~/.kiro/kiro-commander/runs/<item_id>-shots` (its tagged steps shoot
-   Strapi with the fields filled, after publish, then the frontend at desktop and mobile, then
-   the same for each variant). Then publish them (this pushes the `kc-evidence` side branch and leaves the PR
+   Strapi with the fields filled, after publish, then the frontend at desktop, tablet and mobile, then
+   the same for each enum value and toggle state, with the frontend at desktop, tablet and mobile). Then publish them (this pushes the `kc-evidence` side branch and leaves the PR
    branch, its worktree and `dev` untouched):
    `bash scripts/qa-shots.sh --worktree <frontend worktree> --shots "$KC_SHOTS_DIR" --card <item_id> > <table.md>`,
    then `gh pr comment <frontend pr> --repo <owner/name> --body-file <table.md>`. Put the image URLs from the table
@@ -107,6 +107,13 @@ short markdown: a `##` headline with one emoji, a table or bullets, no paragraph
    flow live with a throwaway script outside the repo and publish the shots the same way. Each QA round (after a
    rebuild) gets its own folder, named by the PR head, so earlier rounds stay visible.
    Never shoot the login form, and look at each image before posting: no tokens or `.env` values.
+   **Enums and toggles (multi-tenant components).** Before the run, `python3 scripts/enum_matrix.py matrix <Component> --strapi
+   <Strapi worktree> --out <file>` (an update ticket: add `--only` with the enum or toggle fields the change touches, and say which
+   you judged untouched). It lists every enum value and toggle state in the component's Strapi schema; the spec must test **each
+   one, one field at a time** (playbook §5), run with `KC_ENUM_MATRIX=<file>`. After the run,
+   `python3 scripts/enum_matrix.py coverage --matrix <file> --shots "$KC_SHOTS_DIR" --json` must exit 0; put its output in the
+   handoff as `variants`. A waiver (`--waive field=value:reason`) is only for a value the stack truly cannot produce; list each in
+   `unverified`. The Strapi admin is shot once per field; the frontend for every value.
 5. **Test-gap check** on the Builder's diff: every AC → an asserting file:line, or a
    witnessed gap. A High gap with no test is a Fail → bounce.
 6. **Pass** → tick the PR's AC proof lines, then write the handoff and move the ticket:
@@ -114,11 +121,12 @@ short markdown: a `##` headline with one emoji, a table or bullets, no paragraph
    `{"from": "qa", "to": "human", "summary": …, "result": "pass", "acs": [{"ac": …, "result":
    "pass", "evidence": [<paths/urls>]}], "local_tests": "<exact command to re-run>",
    "stack": {"name": "<item_id>", "logs": "~/.kiro/kiro-commander/stacks/<item_id>/"},
-   "repos": <copy from Build's handoff>, "unverified": […]}`, then
+   "repos": <copy from Build's handoff>, "variants": <enum_matrix.py coverage --json>, "unverified": […]}`, then
    `board.py set-status <item_id> "Human Review"` (the person gives the final approval next). `local_tests` and
    `repos` (with each PR's current `head`) are required, and every AC must be a pass.
    **Exit checklist before you pass** (nobody re-checks your evidence): every AC has evidence, and for UI criteria
-   screenshots at desktop and mobile; you opened the images and each shows what its AC claims, with no token, key or
+   screenshots at desktop, tablet and mobile; every enum value and toggle state in the schema has a test and a frontend shot at all
+   three (`enum_matrix.py coverage` exit 0, its output in the handoff as `variants`); you opened the images and each shows what its AC claims, with no token, key or
    password visible; the spec asserts each criterion (not just "visible"), has no `.only` and no fixed sleeps, uses
    the shared helpers, and deletes its throwaway page; each "not verified" item from Build is either verified now or
    listed in `unverified`; and the PR heads you tested are the ones Review approved (`gh pr view --json headRefOid`).

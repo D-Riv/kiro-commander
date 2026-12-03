@@ -245,12 +245,30 @@ first. The flow is the same whether or not a spec gets committed:
 3. **Poll** the frontend; never assert once. Publish reaches the BFF after a ~6 s settle
    delay, so allow up to 45 s (`KC_CACHE_TIMEOUT_MS`). Pass means the section is visible
    and non-empty, shows the expected content, and the page has no console errors or 5xx.
-4. Then edit a text field, switch each `type` variant, and add then remove one
+4. Then edit a text field, **test every enum value and toggle** (below), and add then remove one
    repeatable item, polling after each publish.
 
+**Every enum value and toggle, one field at a time.** The list of what to test comes from the Strapi schema, never from memory:
+`python3 scripts/enum_matrix.py matrix <Component> --strapi <the Strapi worktree> --out <file>` lists every enumeration and
+boolean field of the component (and of components nested in it, two levels deep), with each field's values ordered so that
+**the schema default comes last**. Run the spec with `KC_ENUM_MATRIX=<file>`. The template then:
+- tests one field at a time, every value of it, with all the other fields at their defaults (so the last value of each field is
+  its default, and the next field starts clean). A boolean has two states, `off` and `on`;
+- fails first, before any screenshot, if a value in the schema has no test (`VARIANTS` and `WAIVED` in the template), if a field's
+  last test is not its resting value, or if a test names a field that is not in the matrix;
+- asserts something specific on the page for each value (a class, a data attribute, text, a role), not just "visible";
+- shoots the frontend at **desktop, tablet and mobile for every value**, and the Strapi admin **once per field** (desktop only, on
+  its first value), because the admin looks the same for every value. Nested fields in a repeatable item are tested on the first item.
+A value that cannot be exercised on the stack goes in `WAIVED` with the reason; it is reported to the person, never silent.
+A field the schema gives no default must have its resting value set in `BASE` (the add-component test leaves it there).
+Before passing, QA runs `python3 scripts/enum_matrix.py coverage --matrix <file> --shots "$KC_SHOTS_DIR" [--waive field=value:reason]`.
+It checks the screenshot files themselves, exits 1 on any gap, and its `--json` output goes into the QA handoff as `variants`
+(the handoff refuses a pass whose matrix has a gap). Props that exist only in Storybook, with no Strapi field, have no
+editor control and are not in the matrix; the plan already says why they are not in Strapi.
+
 **Screenshots (the PR evidence).** The template's tagged steps shoot the Strapi admin with the
-fields filled and after Publish (desktop only), then the frontend section at desktop (1440) and
-mobile (390), for the first add and for every variant switch. QA runs `scripts/qa-shots.sh`, which pushes them
+fields filled and after Publish (desktop only), then the frontend section at desktop (1440), tablet (768) and
+mobile (390), for the first add and for every enum value and toggle state. QA runs `scripts/qa-shots.sh`, which pushes them
 to a side branch of the frontend repo (`kc-evidence`, an orphan branch with no shared history), under
 `<ticket>/<PR head sha>/`, and prints a table of raw links pinned to that commit, which QA posts as a PR comment.
 **The images are never committed to the PR branch, so they are not in the PR's diff and never reach `dev`.**
@@ -311,6 +329,7 @@ approval and the Review lane merges, in order Strapi → BFF → Frontend.
 - [ ] BFF: all 11 wiring points, populate in page **and** home, nullability matches Strapi, search allowlist, `make schema`
 - [ ] BFF: contract created or brought current, with a change-log entry and cross-tenant impact
 - [ ] BFF tests cover happy, empty, malformed, every variant, nil optionals; mutation check done
+- [ ] QA's e2e spec tests every enum value and toggle state in the schema (the handoff's `variants` table is complete, any waiver has a real reason), with frontend shots at desktop, tablet and mobile
 - [ ] Frontend (each tenant): all 9 wiring points, thin adapter plus test where there is logic, exact version pin, `package-lock.json` diff limited to the UI library
 - [ ] No file over 200 lines, no `any`, barrels updated, no logic added in the frontend
 - [ ] Gates run in every repo; lint reported honestly; `/self-review` done; PRs draft, cross-linked, merge order stated

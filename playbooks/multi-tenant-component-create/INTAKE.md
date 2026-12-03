@@ -10,7 +10,8 @@ All commands run from the workspace root as `python3 ~/.kiro/skills/kiro-command
 2. **Kind.** `python3 scripts/classify.py <Name> --tenant <code>`. Show the user its evidence and what it found reusable in
    one or two lines. When `ask` is true, ask which it is: static, collection, search or filter. Remember the answer.
 3. **Read** every file in `files_to_read` (component, styles, stories). Note what an editor can change: the variant prop
-   and its values, text fields, media, repeatable items, links/CTAs.
+   and its values, every other enum or toggle, text fields, media, repeatable items, links/CTAs. QA tests every value of every one
+   (it reads the list from the Strapi schema), so you only need a criterion for what each value should *look like* when it isn't obvious.
 4. **Propose the user story.** One sentence, "As a <role>, I want <capability> so that <benefit>": who benefits (usually an
    editor, sometimes a site visitor), what they can do, and why it matters. Base it on what you read, not on guesses. Show it
    to the user in the same message as your acceptance criteria and let them reword it. A new ticket cannot be drafted without one.
