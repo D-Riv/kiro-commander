@@ -79,7 +79,7 @@ def validate(body: str, revision: int, playbook: str | None = None, data_source:
 def wrap(body: str, revision: int) -> str:
     return (f"<!-- kc-plan rev={revision} -->\n# 🛑 APPROVAL NEEDED · Plan, revision {revision}\n\n> **Read the plan below, then reply `approved` or `not approved: <what to change>`.** Nothing is built until you do.\n\n{body.strip()}\n\n---\n"
             "## 👉 Your move\n"
-            "Reply on this issue. The run picks your answer up while `kc run` is going, or the next time you run it:\n\n"
+            "Reply on this issue. The run reads your answer while it is waiting; if it has stopped, type `continue` in the `kc` terminal (or run `kc run` again):\n\n"
             "- To approve, reply with the single word `approved` on its own line.\n"
             "- To change the plan, reply starting with `not approved:` and say what to change. The agent posts a revised plan.\n")
 

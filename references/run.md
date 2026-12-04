@@ -90,17 +90,20 @@ the code QA would test, or you would approve, is not the code Review scored.
 - If a ticket has been sent back for moving heads more than 3 times, set it Blocked with a `blocked` note ("the PRs keep changing").
 - `pr_heads.py` exit 2 (GitHub or board unreachable): report it and leave the ticket where it is. Never treat an error as "unchanged".
 ## Waiting for approval
+**Never end your turn while a plan or a final approval is waiting for the person, and never write "I'll wait" unless the `wait` call below is the very next thing you run.** Saying you will wait does not wait: nothing polls the ticket for you, so a turn that ends there leaves the run stuck until the person types something.
 When a Build lane ends with "awaiting approval" the plan is on the ticket. Don't leave the user to find
-that out: tell them in one line ("Plan for #<id> is on the issue: reply `approved`, or `not approved: <why>`")
-and run `python3 scripts/approval.py --config-name <ticket.config> wait <id> --timeout 600` (repeat up to
+that out: tell them in one line ("Plan for #<id> is on the issue: reply `approved`, or `not approved: <why>`. I'm checking for your reply now; say `continue` if I stop.")
+and **in the same turn** run `python3 scripts/approval.py --config-name <ticket.config> wait <id> --timeout 600` (repeat up to
 3 times, 30 min in all; one call stays under the shell timeout). It returns JSON and an exit code:
 - `0 approved` → dispatch the Build lane to resume (build the PRs). Build works out its own pass with `build_mode.py`, so it will not post a second plan.
 - `4 rejected` → dispatch the Build lane in **revise** mode with the `reason`; it posts a new plan; wait again.
   If the reason says the revision cap is reached, set the ticket Blocked and ask the user in chat.
-- `5 pending` after 30 min → stop waiting; say the ticket is parked, and that "continue" re-checks it.
+- `5 pending` after 30 min → stop waiting; say the ticket is parked, and that "continue" re-checks it. (Only now may the turn end.)
+- The person says `continue` (or "I replied", or `/kc run`) at any time: run `approval.py check <id>` (and `build_mode.py <id>` tells Build which pass it is on) and act on the answer at once.
 The user can also approve in chat ("approved #<id>"): then post `approved` on the ticket with
 `board.py comment` so the ticket keeps the record, and resume.
 ## Waiting for the human
+**Never end your turn while the final approval is waiting for the person, and never write "I'll wait" unless the `wait` call below is the very next thing you run.** Saying you will wait does not wait: nothing polls the ticket for you, so a turn that ends there leaves the run stuck until the person types something.
 Run `pr_heads.py check <id>` before each `approval.py wait` call (see "Watching the PRs"): a push during your reading sends the ticket back to Review.
 Human Review is the second place the loop waits on a person (the first is the plan). When a ticket is in Human Review
 and the final gate is pending, say so in one line ("#<id> passed code review 5/5 and QA: read the PRs and reply

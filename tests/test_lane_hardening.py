@@ -205,6 +205,24 @@ class TestedHeads(unittest.TestCase):
         self.assertEqual(self.write({**QA, "repos": [{**r, "head": r["head"][:9]} for r in REVIEWED]}).returncode, 0)
 
 
+class WaitingRule(unittest.TestCase):
+    """The orchestrator once ended its turn after posting a plan ("I'll wait") without running approval.py wait, so a reply on the issue did nothing."""
+
+    def test_the_rule_is_where_the_orchestrator_reads_first_and_in_the_loop_doc(self):
+        prompt = json.loads((PACK / "agents/kiro-commander.json").read_text())["prompt"]
+        for want in ("Waiting rule", "approval.py wait", "same turn", "continue"):
+            self.assertIn(want, prompt)
+        run = (PACK / "references/run.md").read_text()
+        self.assertEqual(run.count("Never end your turn while"), 2)  # the plan gate and the final gate
+        self.assertIn("**in the same turn** run `python3 scripts/approval.py", run)
+
+    def test_a_reply_on_the_issue_is_understood_whatever_the_orchestrator_did(self):
+        plan = comment("<!-- kc-plan rev=1 -->\n# 🛑 APPROVAL NEEDED · Plan, revision 1")
+        gated = "playbook: multi-tenant-component-create\ntenant: aplus"
+        self.assertEqual(B.mode_for({"spec": gated, "updates": [plan, comment("not approved: make the button simpler")]})["mode"], "revise")
+        self.assertEqual(B.mode_for({"spec": gated, "updates": [plan, comment("approved")]})["mode"], "build")
+
+
 class E2ePr(unittest.TestCase):
     def test_the_spec_pr_is_recorded_and_shown_as_separate_from_the_reviewed_code(self):
         p = {**QA, "e2e_pr": {"repo": "acme/fe", "pr": 44, "branch": "e2e-box-9-dr"}}
