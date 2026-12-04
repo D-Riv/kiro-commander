@@ -17,16 +17,49 @@ grep -q "skipping copy" "$T/out" || { echo "FAIL: guard message missing"; exit 1
 # 3. reinstall from source still backs up the old copy
 bash "$T/src/install.sh" "$T/skills" >/dev/null
 compgen -G "$T/skills/kiro-commander.bak.*" >/dev/null || { echo "FAIL: reinstall lost backup"; exit 1; }
-# 4. the optional `kc` shortcut: asks, never edits an rc without a yes, and is idempotent
-unset KC_ADD_SHORTCUT
-bash "$T/src/install.sh" "$T/skills" </dev/null >/dev/null
-[[ ! -e "$KC_RC" ]] || { echo "FAIL: edited rc without a yes"; exit 1; }
+# 4. the `kc` shortcut: added by default (so every developer has it), opt-out with `no`, and idempotent
 KC_ADD_SHORTCUT=no bash "$T/src/install.sh" "$T/skills" >/dev/null
 [[ ! -e "$KC_RC" ]] || { echo "FAIL: edited rc after no"; exit 1; }
-KC_ADD_SHORTCUT=yes bash "$T/src/install.sh" "$T/skills" >/dev/null
+unset KC_ADD_SHORTCUT
+bash "$T/src/install.sh" "$T/skills" </dev/null >"$T/out4"
+grep -q '^kc()' "$KC_RC" || { echo "FAIL: no answer and no terminal must add the shortcut"; exit 1; }
+grep -q "delete those two lines" "$T/out4" || { echo "FAIL: no word on how to undo it"; exit 1; }
+bash "$T/src/install.sh" "$T/skills" </dev/null >/dev/null
 KC_ADD_SHORTCUT=yes bash "$T/src/install.sh" "$T/skills" >/dev/null
 [[ "$(grep -c '^kc()' "$KC_RC")" = 1 ]] || { echo "FAIL: shortcut missing or duplicated"; exit 1; }
 bash -c "source '$KC_RC'; type kc" >/dev/null || { echo "FAIL: rc does not define kc"; exit 1; }
+# an interactive answer: Enter means yes, n means no (a pty makes stdin a terminal)
+rm -f "$KC_RC"
+if command -v python3 >/dev/null; then
+  ask() { python3 - "$1" <<'PY'
+import os, pty, sys
+ans = sys.argv[1].encode()
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp("bash", ["bash", os.environ["KC_SRC_INSTALL"], os.environ["KC_SKILLS"]])
+os.write(fd, ans)
+try:
+    while os.read(fd, 4096):
+        pass
+except OSError:
+    pass
+os.waitpid(pid, 0)
+PY
+  }
+  export KC_SRC_INSTALL="$T/src/install.sh" KC_SKILLS="$T/skills"
+  ask "n
+"; [[ ! -e "$KC_RC" ]] || { echo "FAIL: 'n' at the prompt still added the shortcut"; exit 1; }
+  ask "
+"; grep -q '^kc()' "$KC_RC" || { echo "FAIL: Enter at the prompt (the default) did not add the shortcut"; exit 1; }
+fi
+# which rc file: bash with only ~/.bash_profile uses it; fish is told how, and nothing is written
+H="$T/home"; mkdir -p "$H"; touch "$H/.bash_profile"
+( unset KC_RC; export HOME="$H" SHELL=/bin/bash KC_ADD_SHORTCUT=yes; bash "$T/src/install.sh" "$T/skills" >/dev/null )
+grep -q '^kc()' "$H/.bash_profile" || { echo "FAIL: bash user with only .bash_profile did not get the shortcut there"; exit 1; }
+[[ ! -e "$H/.bashrc" ]] || { echo "FAIL: created .bashrc when .bash_profile exists"; exit 1; }
+H2="$T/home2"; mkdir -p "$H2"
+( unset KC_RC; export HOME="$H2" SHELL=/usr/bin/fish KC_ADD_SHORTCUT=yes; bash "$T/src/install.sh" "$T/skills" >"$T/out_fish" )
+grep -q "fish needs its own syntax" "$T/out_fish" && [[ -z "$(ls -A "$H2")" ]] || { echo "FAIL: fish should be told how and nothing written"; exit 1; }
 # 5. an rc written by an earlier install (old one-line kc) is upgraded in place, once, without losing other lines
 printf '%s\n' 'export KEEP=1' '# kiro-commander shortcut (added by install.sh)' 'kc() { kiro-cli chat --v3 --agent kiro-commander "$@"; }' 'export ALSO_KEEP=1' > "$KC_RC"
 KC_ADD_SHORTCUT=no bash "$T/src/install.sh" "$T/skills" >/dev/null

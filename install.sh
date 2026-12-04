@@ -80,10 +80,15 @@ elif [[ -f "$DEST/alias/kc/SKILL.md" ]]; then
 else
   echo "  ⚠ this pack has no alias/kc/SKILL.md, so /kc was not installed"
 fi
-# Optional shell shortcut `kc`. It runs scripts/kc.sh, which starts the agent (kiro-cli chat --v3 --agent
-# kiro-commander) and also handles `kc doctor` and `kc update`. Never edits a shell rc without a yes:
-# KC_ADD_SHORTCUT=yes|no answers for scripts; with no answer and no terminal, it only hints.
-RC="${KC_RC:-$HOME/.$(basename "${SHELL:-zsh}")rc}"
+# Shell shortcut `kc`. It runs scripts/kc.sh, which starts the agent (kiro-cli chat --v3 --agent
+# kiro-commander) and also handles `kc doctor` and `kc update`. It is ADDED BY DEFAULT so every developer has the
+# same `kc` in the terminal (and the /kc skill in chat): answer `n` at the prompt, or run with KC_ADD_SHORTCUT=no, to opt out.
+# Which rc file: $KC_RC (tests), else ~/.zshrc / ~/.bashrc for the shell in $SHELL; a bash user who only has
+# ~/.bash_profile (macOS Terminal opens login shells) gets that file. fish uses a different syntax, so it is told how instead.
+SHELL_NAME="$(basename "${SHELL:-zsh}")"
+if [[ -n "${KC_RC:-}" ]]; then RC="$KC_RC"
+elif [[ "$SHELL_NAME" == bash && ! -f "$HOME/.bashrc" && -f "$HOME/.bash_profile" ]]; then RC="$HOME/.bash_profile"
+else RC="$HOME/.${SHELL_NAME}rc"; fi
 SHORTCUT_MARK="# kiro-commander shortcut (added by install.sh)"
 OLD_FN='kc() { kiro-cli chat --v3 --agent kiro-commander "$@"; }'   # written by earlier installs
 NEW_FN="kc() { bash \"$DEST/scripts/kc.sh\" \"\$@\"; }"
@@ -97,16 +102,19 @@ if [[ -f "$RC" ]] && grep -qxF "$OLD_FN" "$RC"; then
   echo "  shortcut: upgraded 'kc' in $RC (it now also runs 'kc doctor' and 'kc update')"
 elif [[ -f "$RC" ]] && grep -qF "$SHORTCUT_MARK" "$RC"; then
   echo "  shortcut: 'kc' is already in $RC"
+elif [[ -z "${KC_RC:-}" && "$SHELL_NAME" == fish ]]; then
+  echo "  shortcut: fish needs its own syntax, so 'kc' was not added. Run: abbr -a kc 'bash $DEST/scripts/kc.sh'"
 else
   answer="${KC_ADD_SHORTCUT:-}"
   if [[ -z "$answer" && -t 0 ]]; then
-    read -r -p "  Add a 'kc' shortcut for kiro-commander to $RC? [y/N] " answer || answer=""
+    read -r -p "  Add a 'kc' shortcut for kiro-commander to $RC? [Y/n] " answer || answer=""
   fi
   case "$answer" in
-    y|Y|yes)
+    n|N|no|No|NO) echo "  shortcut: skipped as asked. Add it later with: KC_ADD_SHORTCUT=yes ./install.sh   (the long form is: kiro-cli chat --v3 --agent kiro-commander)" ;;
+    *)
       printf '\n%s\n%s\n' "$SHORTCUT_MARK" "$NEW_FN" >> "$RC"
-      echo "  shortcut: added 'kc' to $RC — open a new terminal, then just type: kc" ;;
-    *) echo "  shortcut: skipped (re-run with KC_ADD_SHORTCUT=yes to add 'kc' to $RC)" ;;
+      echo "  shortcut: added 'kc' to $RC. Open a new terminal, then just type: kc"
+      echo "            (to remove it, delete those two lines from $RC; to skip it next time, run with KC_ADD_SHORTCUT=no)" ;;
   esac
 fi
 echo "✅ installed. Next:"

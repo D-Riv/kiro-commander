@@ -66,7 +66,10 @@ cd kiro-commander
 ./install.sh
 ```
 
-The installer asks whether to add a **`kc`** shortcut to your shell. Say `y`; it does nothing without a yes.
+The installer adds a **`kc`** shortcut to your shell (`~/.zshrc`, or `~/.bashrc` / `~/.bash_profile` for bash) so everyone on the team types the same
+command, and it installs the matching `/kc` skill for chat. It asks `[Y/n]`: press Enter to accept, or answer `n` (or run with `KC_ADD_SHORTCUT=no`) to skip.
+To undo it, delete the two `kiro-commander shortcut` lines from that file. fish isn't supported by the one-line function, so the installer prints the
+`abbr` command to use instead.
 `kc` starts the agent (it is `kiro-cli chat --v3 --agent kiro-commander`) and also runs `kc doctor` and `kc update`
 (see [Check and update](#check-and-update)). Re-running the installer is safe: it backs up an existing install and
 any agent file it replaces.
@@ -90,7 +93,7 @@ privately and scrubs it from the output. See
 
 That is all the terminal setup. Everything else happens in chat.
 
-> Without the shortcut, type the long form: `kiro-cli chat --v3 --agent kiro-commander`. (`kc doctor` and
+> If you opted out of the shortcut, type the long form: `kiro-cli chat --v3 --agent kiro-commander`. (`kc doctor` and
 > `kc update` then become `python3 ~/.kiro/skills/kiro-commander/scripts/doctor.py` and
 > `bash ~/.kiro/skills/kiro-commander/scripts/update.sh`.)
 > Every `/kiro-commander …` below is typed to the agent **inside that chat**, not into your shell.
@@ -788,7 +791,7 @@ playbook: multi-tenant-component-create | tenant: aplus | component: Hero | sour
 | `/kiro-commander` does nothing | Not installed into the skills dir yet. Run `install.sh`, or just drive it in plain English. |
 | `/kc` isn't recognised in chat | Start a new `kc` session after installing. If it still isn't, run `kc doctor`: it reports whether the `kc` skill is installed, and `kc update` (or `./install.sh`) reinstalls it. A different skill already named `kc` is never overwritten. |
 | Anything seems wrong | Run `kc doctor`. It checks the install, the agents and your workspace and prints the fix for each problem. |
-| `kc: command not found` | Open a new terminal after `./install.sh`, or re-run it with `KC_ADD_SHORTCUT=yes ./install.sh`. The long form always works: `kiro-cli chat --v3 --agent kiro-commander`. |
+| `kc: command not found` | Open a new terminal after `./install.sh` (the shortcut is added to your shell's rc file, and a terminal that was already open hasn't read it). If you answered `n` to the prompt, run `./install.sh` again and press Enter. `kc update` never touches your shell config. The long form always works: `kiro-cli chat --v3 --agent kiro-commander`. |
 | `kc doctor` starts the agent instead of checking | Your `kc` is the old one-line version. Run `./install.sh` once from your clone; it upgrades the line in your shell rc. |
 | `kc update` says there is nothing to pull from | The pack isn't a git checkout. Re-clone the repo and run `./install.sh`. |
 | The agent fails with "Mode … not found" | You started it on the v2 engine. Use `kc`, or add `--v3`. |
