@@ -39,7 +39,7 @@ pick ONE ticket, in this priority order (ties: lowest item_id):
   4. In Progress ─► plan awaiting approval? ─► approval.py wait (see "Waiting for approval")
                     otherwise dispatch BUILD (first pass after approval, a resume, or a rebuild)
   5. Backlog    ─► board.py list-ready | router.py ─► grade ─► model (ladder below) ─► dispatch BUILD
-nothing left to pick ─► report the final summary and stop (tickets waiting on you are listed by name)
+nothing left to pick ─► run_gate.py end, report the final summary and stop (tickets waiting on you are listed by name)
 ```
 `list-ready` (Backlog only) AGGREGATES across every board the workspace binds; pipe its JSON straight into
 `router.py`, which reads JSON on stdin/argv and grades the first ticket of the array. Never hand-write a description.
@@ -89,6 +89,12 @@ the code QA would test, or you would approve, is not the code Review scored.
 - A PR that was merged or closed by hand: set the ticket Blocked and post `note.py post <id> --kind blocked --title "<repo>#<pr> was <merged|closed> by hand" --why "…" --next "decide whether the ticket is finished"`.
 - If a ticket has been sent back for moving heads more than 3 times, set it Blocked with a `blocked` note ("the PRs keep changing").
 - `pr_heads.py` exit 2 (GitHub or board unreachable): report it and leave the ticket where it is. Never treat an error as "unchanged".
+## The run keeps itself going
+`preflight.py --for run` marks the run active for the workspace, and the orchestrator agent has a Stop hook
+(`scripts/run_gate.py stop-hook`). Every time you try to end a turn during a run, the hook reads the board: if a person answered a
+gate it tells you what to dispatch, if a gate is still waiting it checks the ticket itself for about 9 minutes before letting you
+stop (three rounds, then the run is parked), and if other tickets have work it tells you to carry on. Do what it says. When the
+queue has drained, or the person says stop, run `python3 ~/.kiro/skills/kiro-commander/scripts/run_gate.py end`.
 ## Waiting for approval
 **Never end your turn while a plan or a final approval is waiting for the person, and never write "I'll wait" unless the `wait` call below is the very next thing you run.** Saying you will wait does not wait: nothing polls the ticket for you, so a turn that ends there leaves the run stuck until the person types something.
 When a Build lane ends with "awaiting approval" the plan is on the ticket. Don't leave the user to find
@@ -136,7 +142,7 @@ The names are tiers — map them to whatever concrete models the host exposes
 
 ## Resumability
 
-State lives on the board, not in orchestrator memory. `stop` posts a
+State lives on the board, not in orchestrator memory. `stop` runs `run_gate.py end` (so the Stop hook lets the turn end), posts a
 `note.py post <id> --kind stopped --title "stopped mid-flight" --why "<where it was>" --next "nothing: the next run resumes it"` on in-flight tickets and ends subagents; the next `run` reads the
 board and resumes — a ticket left in `In Progress`, `QA`, `In Review` or `Human Review` is
 re-dispatched to the matching lane. This is why lanes must leave the ticket status accurate at every exit.

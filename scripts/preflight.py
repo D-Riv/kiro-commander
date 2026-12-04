@@ -246,6 +246,9 @@ def main(argv: list[str]) -> int:
     if a.purpose == "spawn" and check and not a.check:
         rep["warnings"].append("this folder isn't an onboarded workspace — nothing was changed; run onboard")
     print(json.dumps(rep, indent=2) if a.json else render(rep))
+    if a.purpose == "run" and rep["ok"] and not a.check and reg.load_bindings(root):
+        import run_gate  # the orchestrator's Stop hook keeps the run going until it is done (run_gate.py)
+        run_gate.begin(root)
     return 0 if (rep["ok"] or a.purpose == "spawn") else 1
 
 
