@@ -1,0 +1,11 @@
+# Go services — what to hunt for (verify against the live docs first: see `../freshness.md`)
+- **Toolchain and modules:** the `go` and `toolchain` lines of `go.mod` against the current supported releases (`https://go.dev/dl/?mode=json`); `govulncheck ./...`; `go mod verify`; `go list -m -u all` for direct dependencies (`A1`, `A5`, `A6`).
+- **Archived or replaced libraries:** `github.com/dgrijalva/jwt-go` (archived, has a known advisory; use `github.com/golang-jwt/jwt/v5`), and any dependency whose repo is archived. Look it up before reporting; do not rely on this list.
+- **Deprecated standard library:** `io/ioutil`, `http.DefaultClient`, `http.Get`/`http.Post` helpers without a timeout, `math/rand` for tokens, sessions or ids (use `crypto/rand`), `ioutil.ReadAll` on a request body without `http.MaxBytesReader`.
+- **TLS:** `InsecureSkipVerify: true` outside a gated local path (`G5`); `MinVersion` below TLS 1.2.
+- **JWT:** `jwt.WithValidMethods` set, `none` never accepted, expiry checked, key not hardcoded (`C5`, `B1`).
+- **HTTP clients and servers:** explicit connect, read and overall timeouts and a `context` with a deadline on every outbound call (`G1`); `http.Server` with `ReadHeaderTimeout` (slowloris); `DisallowUnknownFields` on JSON bodies (`D1`, `D2`).
+- **GraphQL proxy (BFF):** parse queries, allowlist root fields and arguments, cap depth, aliases and batch size, hold documents on the server, never attach a server credential to a client-steered operation (`D6` to `D8`).
+- **Injection:** `database/sql` queries built with `fmt.Sprintf` or `+` (`D4`); `exec.Command("sh", "-c", ...)` with request data; `filepath.Join` with request input without a prefix check (CWE-22); `template.HTML` from request data.
+- **Concurrency and caches:** cache keys scoped by tenant (`C8`); goroutines bounded; shared maps guarded.
+- **Errors and logs:** upstream error text mapped to fixed messages (`D10`); no tokens, cookies or PII in logs (`I1`).

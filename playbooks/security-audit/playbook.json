@@ -1,0 +1,14 @@
+{
+  "name": "security-audit",
+  "title": "Deep security audit of one repo or one Strapi plugin",
+  "summary": "Lists the workspace's repos and each Strapi plugin under src/plugins; you pick one and it audits it against the secure-by-default standard and the live state of each framework and dependency, fixes what it can prove on its own security-audit branches, and opens draft PRs. It never merges.",
+  "use_when": [
+    "you want to audit an application or one plugin for vulnerabilities, deprecated APIs and outdated or vulnerable packages, outside the board",
+    "a Strapi plugin may still use Strapi 4 APIs such as strapi.entityService instead of the Strapi 5 Document Service"
+  ],
+  "input": "a number from the list of repos and plugins (it lists them and asks)",
+  "runner": "agent",
+  "agent": "cmdr-audit",
+  "command": "kc audit",
+  "status": "draft"
+}

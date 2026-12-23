@@ -1,0 +1,14 @@
+{
+  "name": "pr-apply-review",
+  "title": "Apply the review feedback left on your own PR",
+  "summary": "Reads what reviewers (and kc review) left on a PR you authored: open findings, unresolved threads with their suggestion blocks, review summaries and comments. It shows a plan of what it will apply, skip or ask about, you approve it, then it commits each change on the PR's branch, pushes without force, and drafts replies you approve before they are posted. It never merges and never resolves a thread.",
+  "use_when": [
+    "a reviewer or kc review left feedback on a PR you wrote and you want the straightforward changes made for you",
+    "a reviewer left ```suggestion blocks you want applied and tested"
+  ],
+  "input": "the PR url (it must be yours, open, and from a branch in the same repo, cloned in your workspace)",
+  "runner": "agent",
+  "agent": "cmdr-pr-apply",
+  "command": "kc apply review",
+  "status": "draft"
+}

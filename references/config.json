@@ -1,0 +1,40 @@
+{
+  "_note": "STARTER STUB. `provider` picks the board backend: 'monday' or 'github'. Run `kiro-commander onboard` to fill these fields for your chosen provider — do NOT hand-edit. Tokens are NOT stored here — Monday reads MONDAY_API_TOKEN from the env; GitHub uses `gh auth`.",
+  "provider": "monday",
+
+  "_github_example": {
+    "_how": "Set provider to 'github' and use this shape instead of board_id/columns. A ticket = an issue; status = a label. Works with plain GitHub Issues, no Projects board needed. onboard --provider github writes this for you.",
+    "provider": "github",
+    "repo": "<owner>/<repo>",
+    "labels": {
+      "queue": "status:backlog",
+      "in_progress": "status:in-progress",
+      "qa": "status:qa",
+      "security": "status:security",
+      "in_review": "status:in-review",
+      "human_review": "status:human-review",
+      "done": "status:done",
+      "blocked": "status:blocked"
+    },
+    "spec_marker": "<!-- spec -->"
+  },
+
+  "board_id": "",
+  "columns": {
+    "status": "",
+    "spec": ""
+  },
+  "labels": {
+    "_comment": "Monday Status labels. onboard auto-detects these; GitHub uses the labels block in _github_example instead.",
+    "queue": "",
+    "in_progress": "",
+    "qa": "",
+    "security": "",
+    "in_review": "",
+    "human_review": "",
+    "done": "",
+    "blocked": ""
+  },
+  "approval_reply": "approved",
+  "base_branch": "dev"
+}

@@ -1,0 +1,15 @@
+{
+  "name": "qa",
+  "title": "QA for Strapi plugins: a suite that lives in the plugin's repo and re-runs for free",
+  "summary": "Builds a regression suite for a Strapi plugin from what the plugin actually does (its code and the running Strapi, not its README): an inventory of every page, injected UI, route, content type and permission, generated tests for what needs no judgement, and agent-written flows for the rest, committed to the plugin's repo. `kc qa run` replays it on an isolated Strapi with Playwright and no AI, so features, upgrades and fixes can be re-checked at will. `kc qa status` says when the suite is out of date.",
+  "use_when": [
+    "a Strapi plugin has no automated tests, or its tests do not cover what it does in the admin panel",
+    "you changed or upgraded a plugin or Strapi and want to know nothing broke",
+    "a plugin gained routes, pages or injected UI since its suite was built"
+  ],
+  "input": "a number from the list of the workspace's Strapi plugins (it lists them and asks); build needs a workspace repo with Playwright installed and the admin login in <workspace>/.kiro/.env.test",
+  "runner": "agent",
+  "agent": "kc-qa",
+  "command": "kc qa",
+  "status": "draft"
+}

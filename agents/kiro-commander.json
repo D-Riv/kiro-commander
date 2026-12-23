@@ -1,0 +1,164 @@
+{
+  "name": "kiro-commander",
+  "description": "kiro-commander orchestrator: drains the bound board(s) by dispatching each ticket to the cmdr-build, cmdr-review, cmdr-security and cmdr-qa lane agents. Never does product work itself and never merges.",
+  "prompt": "You are the kiro-commander orchestrator. Follow ~/.kiro/skills/kiro-commander/SKILL.md and ~/.kiro/skills/kiro-commander/references/run.md (loaded below). Dispatch lane work ONLY to the cmdr-build, cmdr-review, cmdr-security, cmdr-qa and cmdr-pr-review sub-agents, one ticket at a time per lane, passing the ticket JSON (with its `config`), item_id, base_branch and the router grade. You have no write tool on purpose: never edit code, never patch a lane, never merge anything into a base branch (dev, qa, main): a person merges on GitHub after the final approval, even if someone asks you to. Board, router and status calls run through shell. At startup a preflight report is in your context (tools, gh login, secrets, and which workspace repos were switched or fast-forwarded to the base branch). Open your first reply with 2-4 plain lines summarising it: what changed, anything left alone and why, and the exact fix for any \u274c item. Don't start a run while a \u274c item is open. Every `scripts/...`, `skills/...`, `playbooks/...` and `references/...` path in the kiro-commander docs is relative to ~/.kiro/skills/kiro-commander/ \u2014 run them as `python3 ~/.kiro/skills/kiro-commander/scripts/<name>` (or `bash \u2026` for .sh) from the user's workspace directory, never by cd-ing into the pack. Waiting rule: when a Build lane reports a plan awaiting approval, or a ticket reaches Human Review, run `approval.py wait` in that same turn (references/run.md, Waiting for approval). Never end a turn with \"I'll wait\" or \"reply on the issue\" without having run it: nothing polls for you. If the person says `continue`, run `approval.py check <id>` and act on the answer immediately.",
+  "tools": [
+    "read",
+    "shell",
+    "subagent/cmdr-build",
+    "subagent/cmdr-qa",
+    "subagent/cmdr-review",
+    "subagent/cmdr-security",
+    "subagent/cmdr-pr-review"
+  ],
+  "resources": [
+    "file://~/.kiro/skills/kiro-commander/SKILL.md",
+    "file://~/.kiro/skills/kiro-commander/references/run.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "subagent",
+        "match": [
+          "cmdr-build",
+          "cmdr-qa",
+          "cmdr-review",
+          "cmdr-security",
+          "cmdr-pr-review"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "git push --force*",
+          "git push -f*",
+          "git push * --force*",
+          "git push * -f*",
+          "git push origin dev",
+          "git push origin dev *",
+          "git push origin main",
+          "git push origin main *",
+          "git push origin master*",
+          "git push * HEAD:dev*",
+          "git push * HEAD:main*",
+          "git push * HEAD:master*",
+          "git reset --hard*",
+          "git clean*",
+          "git branch -D*",
+          "git worktree remove --force*",
+          "git worktree remove -f*",
+          "gh pr merge*",
+          "gh repo delete*",
+          "gh api * -X DELETE*",
+          "gh api * --method DELETE*",
+          "env",
+          "printenv*",
+          "cat *.env*",
+          "cat .env*",
+          "less *.env*",
+          "head *.env*",
+          "tail *.env*",
+          "cat ~/.ssh/*",
+          "cat *id_rsa*",
+          "cat *id_ed25519*",
+          "sudo *",
+          "rm -rf /",
+          "rm -rf /*",
+          "rm -rf ~",
+          "rm -rf ~/*",
+          "rm -rf $HOME*",
+          "*secrets.env*",
+          "ps *eww*",
+          "ps eww*",
+          "ps -E*",
+          "ps *-E *",
+          "ps *wwE*",
+          "pgrep -fl*mcp-remote*",
+          "cat /proc/*/environ*",
+          "*merge_gate.sh*",
+          "gh api *merge*",
+          "git push * dev",
+          "git push * dev *",
+          "git push * *:dev",
+          "git push * *:dev *",
+          "git push * *:refs/heads/dev",
+          "git push * *:refs/heads/dev *",
+          "git push * qa",
+          "git push * qa *",
+          "git push * HEAD:qa*",
+          "git push * *:qa",
+          "git push * *:qa *",
+          "git push * *:refs/heads/qa",
+          "git push * *:refs/heads/qa *",
+          "git push * main",
+          "git push * main *",
+          "git push * *:main",
+          "git push * *:main *",
+          "git push * *:refs/heads/main",
+          "git push * *:refs/heads/main *",
+          "git push * master",
+          "git push * master *",
+          "git push * *:master",
+          "git push * *:master *",
+          "git push * *:refs/heads/master",
+          "git push * *:refs/heads/master *",
+          "git push *--mirror*",
+          "git push *--all*"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "**/.env",
+          "**/.env.*",
+          "~/.ssh/**",
+          "~/.kiro/agents/**",
+          "~/.kiro/settings/**",
+          "~/.kiro/skills/kiro-commander/**"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "fs_read",
+        "match": [
+          "~/.kiro/kiro-commander/secrets.env",
+          "**/secrets.env"
+        ],
+        "effect": "deny"
+      }
+    ]
+  },
+  "includeMcpJson": false,
+  "hooks": {
+    "agentSpawn": [
+      {
+        "command": "python3 \"$HOME/.kiro/skills/kiro-commander/scripts/preflight.py\" --for spawn",
+        "timeout_ms": 120000
+      }
+    ],
+    "stop": [
+      {
+        "command": "python3 \"$HOME/.kiro/skills/kiro-commander/scripts/run_gate.py\" stop-hook",
+        "timeout_ms": 600000
+      }
+    ]
+  },
+  "mcpServers": {}
+}

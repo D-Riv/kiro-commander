@@ -1,0 +1,14 @@
+{
+  "name": "pr-review",
+  "title": "Review someone else's GitHub PR",
+  "summary": "Reads a PR (and the PRs it ships with) with gh, reviews it as one change in a read-only sub-agent, previews ONE comment for your approval and posts it. A later run (kc rereview) reads the author's fixes and ticks off what was addressed. It never approves, requests changes, merges or pushes.",
+  "use_when": [
+    "a teammate's PR needs a review comment you want to approve before it is posted",
+    "an author pushed fixes and you want the earlier findings checked off"
+  ],
+  "input": "the PR url (any PR of a set works: the ones it ships with come along)",
+  "runner": "agent",
+  "agent": "kc-review",
+  "command": "kc review",
+  "status": "stable"
+}

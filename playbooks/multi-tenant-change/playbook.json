@@ -1,0 +1,23 @@
+{
+  "name": "multi-tenant-change",
+  "title": "Change one or more layers of the stack (Strapi, BFF, tenant frontend, Storybook) that isn't a component",
+  "summary": "A focused change to only the layers you list: a Strapi content type or field, a BFF endpoint, resolver or cache fix, a tenant frontend page or behaviour, or the UI library. One draft PR per listed layer, and nothing outside them changes.",
+  "use_when": [
+    "the change touches only some of Strapi, the BFF, a tenant frontend and Storybook (for example BFF + frontend, or Strapi only)",
+    "the work is not wiring or updating a page-builder component (use multi-tenant-component-create or -update for those)"
+  ],
+  "input": "which layers change (strapi, bff, frontend, storybook), the tenant when the frontend is one of them, and what to change",
+  "spec_fields": [
+    "playbook",
+    "layers",
+    "tenant",
+    "change"
+  ],
+  "intake": "INTAKE.md",
+  "requires_architecture": [
+    "multi-tenant"
+  ],
+  "min_grade": "medium",
+  "status": "stable",
+  "plan_gate": true
+}

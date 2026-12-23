@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+.DS_Store
+# internal working note from the build session
+HANDOFF-dashboard-qa-evidence.md
